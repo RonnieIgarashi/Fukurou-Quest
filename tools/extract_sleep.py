@@ -1,7 +1,8 @@
-"""モクちゃんとももっちゅの寝姿を、一覧絵（docs/concept/sprites_sleep.jpg。2026-12-10 Ronnie）から切り出す。
+"""モクちゃんとももっちゅの寝姿を、一覧絵から切り出す（2026-12-10 Ronnie の絵）。
 
-一覧絵は 上段がモクちゃん5枚、下段がももっちゅ5枚。重複した絵と、おかしい絵
-（モクちゃんの後ろ姿に、ももっちゅの尻尾が付いている）は使わない。
+- docs/concept/sprites_sleep.jpg：上段のモクちゃん5枚から3枚。重複した絵と、おかしい絵
+  （後ろ姿に、ももっちゅの尻尾が付いている）は使わない。下段の立ったももっちゅは使わない
+- docs/concept/sprites_momo_sleep.jpg：丸くなって眠るももっちゅ4枚のうち左の2枚。右の2枚は尻尾の先が無いので使わない
 抜き方は extract_sprites.py と同じ（外側の紙を背景にし、縁は紙の白さに応じて半透明に）。Pillow だけで動く。
 出力：public/assets/sprites/<名前>.png
 使い方：python tools/extract_sleep.py
@@ -12,20 +13,25 @@ from pathlib import Path
 from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / 'docs/concept/sprites_sleep.jpg'
+CONCEPT = ROOT / 'docs/concept'
 OUT = ROOT / 'public/assets/sprites'
 
 # 一覧絵の中の範囲。範囲の端にかかる塊（となりの絵）は捨てる
-CUTS = {
-    'moku-sleep-front': (108, 255, 476, 870),
-    'moku-sleep-quarter': (520, 255, 910, 870),
-    'moku-sleep-side': (906, 252, 1366, 860),
-    'momo-sleep-front': (124, 990, 478, 1690),
-    'momo-sleep-side': (1292, 990, 1832, 1590),
-    'momo-sleep-back': (1878, 990, 2228, 1680),
+SHEETS = {
+    'sprites_sleep.jpg': {
+        'moku-sleep-front': (108, 255, 476, 870),
+        'moku-sleep-quarter': (520, 255, 910, 870),
+        'moku-sleep-side': (906, 252, 1366, 860),
+    },
+    'sprites_momo_sleep.jpg': {
+        'momo-sleep-left': (190, 190, 1100, 850),
+        'momo-sleep-right': (195, 950, 1125, 1645),
+    },
 }
-# 縮める倍率は仲間ごとに1つ。正面の絵を、起きている正面の絵と同じ高さ（150px）にする
-BASE_HEIGHT = 150
+# モクちゃん：正面の寝姿を、起きている正面の絵と同じ高さ（150px）にする
+MOKU_HEIGHT = 150
+# ももっちゅ：丸くなった姿は高さで合わせられないので、耳の大きさが起きている絵とそろう倍率にする
+MOMO_SCALE = 0.17
 
 
 def components(mask, w, h):
@@ -100,10 +106,12 @@ def cut(img, box, holes):
 
 
 def main():
-    img = Image.open(SRC).convert('RGB')
-    cuts = {name: cut(img, box, name.startswith('momo')) for name, box in CUTS.items()}
+    cuts = {}
+    for sheet, items in SHEETS.items():
+        img = Image.open(CONCEPT / sheet).convert('RGB')
+        cuts.update({name: cut(img, box, name.startswith('momo')) for name, box in items.items()})
     for name, part in cuts.items():
-        k = BASE_HEIGHT / cuts[f'{name[:4]}-sleep-front'].height
+        k = MOMO_SCALE if name.startswith('momo') else MOKU_HEIGHT / cuts['moku-sleep-front'].height
         size = (round(part.width * k), round(part.height * k))
         # 透明な所の色がにじまないよう、不透明さを掛けた形（RGBa）で縮める
         part.convert('RGBa').resize(size, Image.LANCZOS).convert('RGBA').save(OUT / f'{name}.png')

@@ -3,6 +3,7 @@
 import { hourFloat } from '../core/clock.js';
 import { APPLES, AreaId, AREAS, charScale, charScaleAt, Clear, inPoly, Occluder, PEN, PLOTS, Poly, WASTE, WINDOWS } from '../core/map.js';
 import { CROPS, CropId } from '../core/params.js';
+import { isResting, liftOf } from '../core/companion.js';
 import { mokuAsleep, momoAsleep } from '../core/sim.js';
 import { Companion, Dir, GameState, Plot } from '../core/state.js';
 import { Ctx, drawAtFeet, drawShadow, makeCanvas, rng, SPRITE_SCALE, spriteImage, VIEW_H, VIEW_W } from './gfx.js';
@@ -1036,12 +1037,15 @@ type Drawable = { y: number; x: number; draw: (ctx: Ctx) => void };
 /** 仲間の前のフレームの位置（動いているかを見る） */
 const lastPos: Partial<Record<'moku' | 'momo', { x: number; y: number }>> = {};
 
-function companionDrawable(c: Companion, kind: 'moku' | 'momo', asleep: boolean, t: number, clock: number): Drawable {
+function companionDrawable(c: Companion, kind: 'moku' | 'momo', sleepTime: boolean, t: number, clock: number): Drawable {
+  // 眠る時間でも、寝床へ飛んでいる間は起きている姿
+  const asleep = isResting(c, kind, sleepTime);
   // 飛べる2匹なので、起きているときはふわふわ浮く（ゆっくり、小さく）
   const cs = charScaleAt(c.area, c.y);
-  const float = (asleep ? 0 : Math.sin(t * 2.2 + (kind === 'moku' ? 0 : 2)) * 1.5 - (kind === 'momo' ? 12 : 3)) * cs;
+  const float = (asleep ? 0 : Math.sin(t * 2.2 + (kind === 'moku' ? 0 : 2)) * 1.5 - (kind === 'momo' ? 12 : 3) * liftOf(c, kind)) * cs;
   return {
-    y: c.y,
+    // 家の中を飛んでいる間は、家具の後ろに隠れないよう手前に描く
+    y: c.area === 'hut' && !asleep ? c.y + 1000 : c.y,
     x: c.x,
     draw: (ctx) => {
       drawShadow(ctx, c.x, c.y, (asleep ? 26 : 20) * cs);
@@ -1068,7 +1072,7 @@ function companionDrawable(c: Companion, kind: 'moku' | 'momo', asleep: boolean,
         const z = Math.floor(t * 1.5) % 3;
         ctx.globalAlpha = 0.85;
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(spriteImage(ZZZ), c.x + (10 + z * 2) * cs, c.y - (46 + z * 5) * cs, 7 * cs, 7 * cs);
+        ctx.drawImage(spriteImage(ZZZ), c.x + (10 + z * 2) * cs, c.y - ((kind === 'momo' ? 32 : 46) + z * 5) * cs, 7 * cs, 7 * cs);
         ctx.imageSmoothingEnabled = true;
         ctx.globalAlpha = 1;
       }

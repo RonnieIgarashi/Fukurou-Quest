@@ -1,3 +1,4 @@
+import { isResting, stepCompanion } from '../src/core/companion.js';
 import { HitList } from '../src/core/hit.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -591,4 +592,26 @@ test('マウスで選ぶ範囲：後から足したものほど手前。範囲�
   assert.equal(hits.at(100, 50), null);
   hits.clear();
   assert.equal(hits.at(15, 15), null);
+});
+
+test('仲間は瞬間移動せず、家に入って寝床まで飛び、起きると飛んで出ていく', () => {
+  const g = createGame('テスト');
+  const c = g.companions.moku;
+  const dt = 1 / 30;
+  let prev = { area: c.area, x: c.x, y: c.y };
+  const run = (asleep: boolean, until: () => boolean) => {
+    for (let i = 0; i < 3000 && !until(); i++) {
+      stepCompanion(c, 'moku', asleep, dt);
+      // 同じ場所の中では、1回に少ししか動かない（出入りの瞬間だけ場所が変わる）
+      if (c.area === prev.area) assert.ok(Math.hypot(c.x - prev.x, c.y - prev.y) < 6);
+      prev = { area: c.area, x: c.x, y: c.y };
+    }
+    assert.ok(until());
+  };
+  assert.equal(isResting(c, 'moku', true), false);
+  run(true, () => c.area === 'hut');
+  assert.equal(isResting(c, 'moku', true), false); // 入口に着いただけでは眠らない
+  run(true, () => isResting(c, 'moku', true));
+  run(false, () => c.area === 'village');
+  assert.equal(stepCompanion(c, 'moku', false, dt), 'free');
 });

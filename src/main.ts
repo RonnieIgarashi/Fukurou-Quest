@@ -1,6 +1,6 @@
 // 起動と画面の切り替え（タイトル → セーブ枠 → 名前入力 → ムービー → フィールド）。
 import { dayOf, formatClock, hourFloat, START_TIME } from './core/clock.js';
-import { AreaId, AREAS, BEDS, ENTRANCES, EXIT_TO_VILLAGE, HOME, charScale, charScaleAt, isBlockedAt, nearestFree, Spot, spotAt } from './core/map.js';
+import { AreaId, AREAS, ENTRANCES, EXIT_TO_VILLAGE, HOME, charScale, charScaleAt, isBlockedAt, nearestFree, Spot, spotAt } from './core/map.js';
 import { appendKana, backspace, isValidName, KANA_GRID } from './core/names.js';
 import { BODY, NAME_MAX, TIME, WATER } from './core/params.js';
 import { LocalSaveStore, MemoryKeyValue, slotIds } from './core/save/localStore.js';
@@ -12,6 +12,7 @@ import { createGame, Dir, GameState, MANA_IDS, ManaId } from './core/state.js';
 import { fillName, Line, lookLines as lookLinesFor, Speaker, STORY, STORY_MOVIE, StoryId } from './core/story.js';
 import { inventoryItems, optionsFor, runItemAction, runTask, TaskOption } from './core/tasks.js';
 import { clearInput, endFrame, initInput, isHeld, wasPressed, initPointer } from './input.js';
+import { isResting, settleInBed, stepCompanion } from './core/companion.js';
 import { BASE_H, BASE_W, Ctx, spriteImage, VIEW_W } from './view/gfx.js';
 import { movieExists, playMovie, portrait, preloadPortraits } from './view/media.js';
 import { drawCursor, drawFrame, Screen } from './view/screen.js';
@@ -451,7 +452,7 @@ function autoDoor(dx: number, dy: number): void {
 
 /**
  * 仲間の動き（表示用。2026-11-16 Ronnie「ずっとくっついてこなくていい。家の周りを止まったり動いたり」）。
- * 起きている間は村の小屋のまわりを気ままに飛び回り、眠る時間は小屋の中の寝床へ。
+ * 起きている間は村の小屋のまわりを気ままに飛び回り、眠る時間は小屋の中の寝床へ（行き帰りは core/companion.ts）。
  */
 const roam: Record<'moku' | 'momo', { tx: number; ty: number; wait: number }> = {
   moku: { tx: HOME.x + 40, ty: HOME.y + 10, wait: 0 },
@@ -463,27 +464,12 @@ function moveCompanions(dt: number): void {
     const c = game.companions[k];
     if (!c.met) continue;
     const asleep = k === 'moku' ? mokuAsleep(game.clock) : momoAsleep(game.clock);
-    const bed = BEDS[k];
-    if (asleep) {
-      if (c.area !== bed.area) {
-        c.area = bed.area;
-        c.x = bed.x;
-        c.y = bed.y;
-      }
-      const d = Math.hypot(bed.x - c.x, bed.y - c.y);
-      if (d > 1) {
-        const sp = Math.min(d, 50 * dt);
-        c.x += ((bed.x - c.x) / d) * sp;
-        c.y += ((bed.y - c.y) / d) * sp;
-      }
-      continue;
+    const state = stepCompanion(c, k, asleep, dt);
+    if (state === 'out') {
+      // 家から出たら、少し先まで飛んでいって、外へ出かけていくように見せる
+      roam[k] = { tx: HOME.x + (k === 'moku' ? 70 : -70), ty: HOME.y + 70, wait: 3 };
     }
-    if (c.area !== 'village') {
-      // 起きたら小屋の前へ出てくる
-      c.area = 'village';
-      c.x = HOME.x + (k === 'moku' ? 30 : -30);
-      c.y = HOME.y + 16;
-    }
+    if (state !== 'free') continue;
     const r = roam[k];
     const dx = r.tx - c.x;
     const dy = r.ty - c.y;
@@ -577,7 +563,7 @@ function interact(): void {
   }
   const who = talkTarget();
   if (who) {
-    const asleep = who === 'moku' ? mokuAsleep(game.clock) : momoAsleep(game.clock);
+    const asleep = isResting(game.companions[who], who, who === 'moku' ? mokuAsleep(game.clock) : momoAsleep(game.clock));
     const lines = TALK[who][asleep ? 'asleep' : 'awake'];
     queueLines([{ speaker: who, text: lines[Math.floor(t * 7) % lines.length] }]);
     return;
@@ -622,6 +608,12 @@ function updateField(dt: number): void {
   if (busy) {
     if (t - busy.t0 >= busy.dur) {
       const after = busy.after;
+      if (busy.sleep) {
+        for (const k of ['moku', 'momo'] as const) {
+          const asleep = k === 'moku' ? mokuAsleep(game.clock) : momoAsleep(game.clock);
+          if (asleep && game.companions[k].met) settleInBed(game.companions[k], k);
+        }
+      }
       busy = null;
       after();
     }
@@ -1046,8 +1038,8 @@ function drawMenu(ctx: Ctx): void {
   if (menu.kind === 'party') {
     drawFrame(ctx, 40, 46, 230, 84);
     screen.text(52, 52, 'なかま', { size: 11, color: '#ffe066' });
-    const list: [string, SpriteDef, boolean, string][] = [['モクちゃん', MOKU.idle, mokuAsleep(game.clock), '夜になると眠くなる。']];
-    if (game.companions.momo.met) list.push(['ももっちゅ', MOMO.idle, momoAsleep(game.clock), '夜でも働けるが、朝に弱い。']);
+    const list: [string, SpriteDef, boolean, string][] = [['モクちゃん', MOKU.idle, isResting(game.companions.moku, 'moku', mokuAsleep(game.clock)), '夜になると眠くなる。']];
+    if (game.companions.momo.met) list.push(['ももっちゅ', MOMO.idle, isResting(game.companions.momo, 'momo', momoAsleep(game.clock)), '夜でも働けるが、朝に弱い。']);
     list.forEach(([name, def, asleep, note], i) => {
       const y = 70 + i * 28;
       // 会話の欄と同じ顔の絵（2026-11-20 Ronnie「セリフ欄に表示する絵に揃えて」）。読み込み前はドット絵
