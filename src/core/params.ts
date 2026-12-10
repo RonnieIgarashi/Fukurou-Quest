@@ -39,15 +39,12 @@ export const TASK_MINUTES = {
   eat: 10, // 食べる
 } as const;
 
-export type GrainId = 'bean' | 'wheat';
-/** 畑にまける物。リンゴは持ち物の「素材」の側（goods.apple）で数える */
-export type CropId = GrainId | 'apple';
+export type CropId = 'bean' | 'wheat';
 
 /** 作物。成長速度の順（豆 ＞ 麦 ＞ リンゴ）は【確定】、日数と収穫量は【仮】 */
 export const CROPS: Record<CropId, { name: string; days: number; yield: number }> = {
   bean: { name: '豆', days: 3, yield: 3 },
   wheat: { name: '麦', days: 5, yield: 4 },
-  apple: { name: 'リンゴ', days: 8, yield: 4 },
 };
 
 /** 【確定】畑は地・火・風のマナと水で育つ（2026-11-19 Ronnie。水のマナ・白のマナは使わない）。【仮】1区画が1日に使う量 */

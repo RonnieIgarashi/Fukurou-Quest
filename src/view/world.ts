@@ -501,36 +501,6 @@ function drawPlant(ctx: Ctx, crop: CropId, stage: number, x: number, y: number, 
     ctx.fill();
   };
   ctx.lineCap = 'round';
-  if (crop === 'apple' && stage > 0) {
-    // リンゴは小さな木に育つ（収穫どきは赤い実）
-    const th = stage === 1 ? 8 : 12;
-    const rad = stage === 1 ? 5 : 8;
-    ctx.strokeStyle = '#6b4a30';
-    ctx.lineWidth = stage === 1 ? 1.6 : 2.6;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x, y - th);
-    ctx.stroke();
-    leafAt(x - rad * 0.55, y - th, rad * 0.8, rad * 0.65, -0.3);
-    leafAt(x + rad * 0.55, y - th, rad * 0.8, rad * 0.65, 0.3);
-    leafAt(x, y - th - rad * 0.55, rad * 0.9, rad * 0.75, 0);
-    if (stage === 3) {
-      for (const [dx, dy] of [
-        [-5, 1],
-        [4, -2],
-        [0, -7],
-      ]) {
-        ctx.beginPath();
-        ctx.arc(x + dx, y - th + dy, 2.4, 0, Math.PI * 2);
-        ctx.fillStyle = stalled ? '#b87858' : '#d8433a';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(110, 30, 20, 0.85)';
-        ctx.lineWidth = 0.8;
-        ctx.stroke();
-      }
-    }
-    return;
-  }
   if (stage === 0) {
     ctx.strokeStyle = ink;
     ctx.lineWidth = 1.1;
@@ -1016,20 +986,20 @@ function pickupDrawable(kind: keyof typeof PICKUP_NAMES, x: number, y: number, t
     draw: (c) => {
       const img = itemArt(icon);
       const bob = kind === 'fish' ? 0 : Math.sin(t * 2.4 + x * 0.05) * 1.5 - 2;
-      drawShadow(c, x, y, 24);
+      drawShadow(c, x, y, 22);
       if (img && kind === 'fish') {
-        const h = 23;
+        const h = 21;
         const w = (img.naturalWidth / img.naturalHeight) * h;
         c.drawImage(img, x - w / 2, y - h + bob, w, h);
       } else if (img) {
         // マナの絵は重心が真ん中の正方形（余白つき）。中心を足元の少し上に置く
-        const s = 34;
-        c.drawImage(img, x - s / 2, y - 15 - s / 2 + bob, s, s);
+        const s = 31;
+        c.drawImage(img, x - s / 2, y - 14 - s / 2 + bob, s, s);
       }
       const k = Math.max(0, Math.sin(t * 1.7 + x));
       if (k > 0.9) {
         c.fillStyle = `rgba(255, 255, 255, ${(k - 0.9) * 8})`;
-        c.fillRect(x + 5, y - 19 + bob, 2.4, 2.4);
+        c.fillRect(x + 4, y - 17 + bob, 2.2, 2.2);
       }
     },
   };

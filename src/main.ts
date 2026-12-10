@@ -984,8 +984,6 @@ function drawMenu(ctx: Ctx): void {
       screen.text(x + 16, y + 7 + i * 16, o.label, { size: 10, color: col });
       screen.text(x + w - 8, y + 7 + i * 16, minutesLabel(o), { size: 9, color: '#b8b0e0', align: 'right' });
     });
-    const o = m.options[m.idx];
-    if (o?.disabled) screen.text(x + w - 4, y + h + 3, o.disabled, { size: 9, color: '#ffb0b0', align: 'right' });
     return;
   }
   drawFrame(ctx, BASE_W - 96, 46, 86, 14 + MAIN_ITEMS.length * 16);
@@ -1028,8 +1026,6 @@ function drawMenu(ctx: Ctx): void {
         if (sel) drawCursor(ctx, 298, y0 + 3 + i * 14, t);
         screen.text(308, y0 + i * 14, a.label, { size: 10, color: a.disabled ? '#7a74a0' : sel ? '#ffe066' : '#f4f0ff' });
       });
-      const a = it.actions[m.act];
-      if (a?.disabled) screen.text(52, y0 + 12 + it.actions.length * 14 + 4, a.disabled, { size: 9, color: '#ffb0b0' });
     }
   }
   if (menu.kind === 'party') {

@@ -534,14 +534,15 @@ test('【暫定】家の中の布袋：白のマナを1日3つ取り出せ、0�
   assert.equal(optionsFor(g, sack)[0].disabled, null, '0時をすぎると、また取れる');
 });
 
-test('収穫した豆はそのまま種になる。リンゴも畑にまいて育てられる', () => {
+test('収穫した豆はそのまま種になる。リンゴはまけない', () => {
   const g = createGame('テスト');
   g.inv.mana.fire = 20;
   g.inv.mana.earth = 20;
   g.inv.mana.wind = 20;
   const spot = plotSpot(0);
   runTask(g, spot, 'till');
-  assert.ok(optionsFor(g, spot).find((o) => o.id === 'plant:apple')?.disabled?.includes('持っていない'));
+  g.inv.goods.apple = 1;
+  assert.deepEqual(optionsFor(g, spot).map((o) => o.id), ['plant:bean', 'plant:wheat']);
   const grow = (days: number) => {
     for (let d = 0; d < days; d++) {
       g.water.carried.river = 1;
@@ -560,11 +561,6 @@ test('収穫した豆はそのまま種になる。リンゴも畑にまいて�
   runTask(g, spot, 'plant:bean');
   assert.equal(g.inv.crops.bean, CROPS.bean.yield - 1);
   grow(CROPS.bean.days);
-  g.inv.goods.apple = 1;
-  runTask(g, spot, 'plant:apple');
-  assert.equal(g.inv.goods.apple, 0);
-  grow(CROPS.apple.days);
-  assert.equal(g.inv.goods.apple, CROPS.apple.yield);
 });
 
 test('版5のセーブの種は、収穫物と合わせて引き継ぐ', () => {
@@ -574,4 +570,13 @@ test('版5のセーブの種は、収穫物と合わせて引き継ぐ', () => {
   const file = migrate({ schema: 5, slotId: 'slot1', game: JSON.parse(JSON.stringify(game)) });
   assert.deepEqual(file?.game.inv.crops, { bean: 5, wheat: 5 });
   assert.ok(!('seeds' in file!.game.inv));
+});
+
+test('v0.9.4 で畑にまいたリンゴは、耕した土に戻して返す', () => {
+  const game = createGame('テスト');
+  Object.assign(game.plots[0], { stage: 'growing', crop: 'apple', growth: 2 });
+  const file = migrate({ schema: 6, slotId: 'slot1', game: JSON.parse(JSON.stringify(game)) });
+  assert.equal(file?.game.plots[0].stage, 'tilled');
+  assert.equal(file?.game.plots[0].crop, null);
+  assert.equal(file?.game.inv.goods.apple, 1);
 });
