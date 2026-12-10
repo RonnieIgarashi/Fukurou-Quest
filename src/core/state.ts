@@ -2,7 +2,7 @@
 import { START_TIME } from './clock.js';
 import { APPLES, AreaId, HOME, PLOTS } from './map.js';
 import { dropPickups, Pickup } from './forage.js';
-import { CropId, GoodsId, START_INVENTORY } from './params.js';
+import { CropId, GoodsId, GrainId, START_INVENTORY } from './params.js';
 
 export type ManaId = 'white' | 'earth' | 'water' | 'fire' | 'wind';
 export const MANA_IDS: ManaId[] = ['white', 'earth', 'water', 'fire', 'wind'];
@@ -54,8 +54,8 @@ export interface GameState {
   /** いるエリアと、その絵の座標（px）。y は足元 */
   player: { area: AreaId; x: number; y: number; dir: Dir };
   inv: {
-    seeds: Record<CropId, number>;
-    crops: Record<CropId, number>;
+    /** 豆と麦。食べ物であり、そのまま種にもなる（2026-12-10 Ronnie） */
+    crops: Record<GrainId, number>;
     mana: Record<ManaId, number>;
     goods: Record<GoodsId, number>;
   };
@@ -83,6 +83,16 @@ export interface GameState {
   playSeconds: number;
 }
 
+/** 持っている数（まける数）。収穫した物がそのまま種になる */
+export function cropCount(s: GameState, c: CropId): number {
+  return c === 'apple' ? s.inv.goods.apple : s.inv.crops[c];
+}
+
+export function addCrop(s: GameState, c: CropId, n: number): void {
+  if (c === 'apple') s.inv.goods.apple += n;
+  else s.inv.crops[c] += n;
+}
+
 export function newPlot(): Plot {
   return { stage: 'wild', crop: null, growth: 0, stalled: false, fed: false, watered: 'none', dry: false, pureDays: 0 };
 }
@@ -93,7 +103,6 @@ export function createGame(playerName: string): GameState {
     clock: START_TIME,
     player: { area: 'village', x: HOME.x, y: HOME.y, dir: 'down' },
     inv: {
-      seeds: { ...START_INVENTORY.seeds },
       crops: { ...START_INVENTORY.crops },
       mana: { ...START_INVENTORY.mana },
       goods: { ...START_INVENTORY.goods },

@@ -75,7 +75,7 @@ test('豆は水と、畑であげたマナ（地・火・風を1つずつ。水�
   assert.equal(g.inv.mana.earth, earth - CROPS.bean.days);
   assert.equal(g.inv.mana.water, waterMana);
   const r = runTask(g, spot, 'harvest');
-  assert.equal(g.inv.crops.bean, CROPS.bean.yield); // 川の水では収量は増えない
+  assert.equal(g.inv.crops.bean, 4 - 1 + CROPS.bean.yield); // 最初の4つから1つまいた。川の水では収量は増えない
   assert.ok(r.messages[0].includes('収穫'));
   assert.equal(g.plots[0].stage, 'tilled');
 });
@@ -532,4 +532,46 @@ test('【暫定】家の中の布袋：白のマナを1日3つ取り出せ、0�
   assert.ok(optionsFor(g, sack)[0].disabled, 'その日のうちはもう取れない');
   advance(g, MINUTES_PER_DAY - minuteOfDay(g.clock)); // 0時
   assert.equal(optionsFor(g, sack)[0].disabled, null, '0時をすぎると、また取れる');
+});
+
+test('収穫した豆はそのまま種になる。リンゴも畑にまいて育てられる', () => {
+  const g = createGame('テスト');
+  g.inv.mana.fire = 20;
+  g.inv.mana.earth = 20;
+  g.inv.mana.wind = 20;
+  const spot = plotSpot(0);
+  runTask(g, spot, 'till');
+  assert.ok(optionsFor(g, spot).find((o) => o.id === 'plant:apple')?.disabled?.includes('持っていない'));
+  const grow = (days: number) => {
+    for (let d = 0; d < days; d++) {
+      g.water.carried.river = 1;
+      runTask(g, spot, 'water:river');
+      runTask(g, spot, 'feedMana');
+      sleepUntilMorning(g);
+    }
+    assert.equal(g.plots[0].stage, 'ready');
+    runTask(g, spot, 'harvest');
+  };
+  g.inv.crops.bean = 1;
+  runTask(g, spot, 'plant:bean');
+  assert.equal(g.inv.crops.bean, 0);
+  grow(CROPS.bean.days);
+  assert.equal(g.inv.crops.bean, CROPS.bean.yield);
+  runTask(g, spot, 'plant:bean');
+  assert.equal(g.inv.crops.bean, CROPS.bean.yield - 1);
+  grow(CROPS.bean.days);
+  g.inv.goods.apple = 1;
+  runTask(g, spot, 'plant:apple');
+  assert.equal(g.inv.goods.apple, 0);
+  grow(CROPS.apple.days);
+  assert.equal(g.inv.goods.apple, CROPS.apple.yield);
+});
+
+test('版5のセーブの種は、収穫物と合わせて引き継ぐ', () => {
+  const game = createGame('テスト') as unknown as { inv: { seeds?: unknown; crops: unknown } };
+  game.inv.seeds = { bean: 2, wheat: 5 };
+  game.inv.crops = { bean: 3, wheat: 0 };
+  const file = migrate({ schema: 5, slotId: 'slot1', game: JSON.parse(JSON.stringify(game)) });
+  assert.deepEqual(file?.game.inv.crops, { bean: 5, wheat: 5 });
+  assert.ok(!('seeds' in file!.game.inv));
 });

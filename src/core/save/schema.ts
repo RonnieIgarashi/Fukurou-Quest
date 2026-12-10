@@ -1,5 +1,6 @@
 // セーブデータの形の版と、読み込み時の検証・変換。
 import { dayOf } from '../clock.js';
+import { GrainId } from '../params.js';
 import { createGame, GameState } from '../state.js';
 import { SaveFile, SaveSummary } from './store.js';
 
@@ -8,8 +9,9 @@ import { SaveFile, SaveSummary } from './store.js';
  * 2→3：エリア（村・小屋の中・鍛冶小屋の中）を持つようになった。無ければ村
  * 3→4：水（持っている水・樽の浄化した水）・からだの具合・畑の水やりを持つようになった。無ければ初期値
  * 4→5：畑のマナは朝に勝手に使わず、畑で自分であげる（fed）ようになった。無ければ「まだあげていない」
+ * 5→6：種と収穫物を1つにまとめた（収穫した豆・麦がそのまま種になる）。前の版の種の数は収穫物に足す
  */
-export const SAVE_SCHEMA = 5;
+export const SAVE_SCHEMA = 6;
 
 export function newSaveFile(slotId: string, game: GameState, now: Date, ownerId: string | null = null): SaveFile {
   const iso = now.toISOString();
@@ -23,6 +25,17 @@ export function summarize(f: SaveFile): SaveSummary {
     day: dayOf(f.game.clock),
     clock: f.game.clock,
     updatedAt: f.updatedAt,
+  };
+}
+
+/** 版5までは、種（seeds）と収穫物（crops）が別々だった */
+type OldInventory = { seeds?: Partial<Record<GrainId, number>>; crops?: Partial<Record<GrainId, number>> };
+
+function mergeCrops(base: Record<GrainId, number>, inv: OldInventory | undefined): Record<GrainId, number> {
+  if (!inv?.seeds) return { ...base, ...(inv?.crops ?? {}) };
+  return {
+    bean: (inv.seeds.bean ?? 0) + (inv.crops?.bean ?? 0),
+    wheat: (inv.seeds.wheat ?? 0) + (inv.crops?.wheat ?? 0),
   };
 }
 
@@ -47,8 +60,7 @@ export function migrate(raw: unknown): SaveFile | null {
     // 版1は座標の体系が違うので、位置は小屋の前に戻す
     player: schema < 2 ? base.player : { ...base.player, ...(g.player ?? {}) },
     inv: {
-      seeds: { ...base.inv.seeds, ...(g.inv?.seeds ?? {}) },
-      crops: { ...base.inv.crops, ...(g.inv?.crops ?? {}) },
+      crops: mergeCrops(base.inv.crops, g.inv as OldInventory | undefined),
       mana: { ...base.inv.mana, ...(g.inv?.mana ?? {}) },
       goods: { ...base.inv.goods, ...(g.inv?.goods ?? {}) },
     },

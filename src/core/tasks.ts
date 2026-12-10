@@ -2,9 +2,9 @@
 import { dayOf, formatClock, minuteOfDay } from './clock.js';
 import { Spot } from './map.js';
 import { applesOnTree, nextAppleDay, pickApple } from './forage.js';
-import { CropId, CROPS, FARM_MANA_PER_PLOT_PER_DAY, FORAGE, FOREST, FORGE, FUELS, GOODS, GoodsId, MINUTES_PER_HOUR, SACK, TASK_MINUTES, TIME, WATER } from './params.js';
+import { CropId, CROPS, FARM_MANA_PER_PLOT_PER_DAY, FORAGE, FOREST, FORGE, FUELS, GOODS, GoodsId, GrainId, MINUTES_PER_HOUR, SACK, TASK_MINUTES, TIME, WATER } from './params.js';
 import { advance, GameEvent, sleepUntilMorning } from './sim.js';
-import { FARM_MANA, GameState, MANA_IDS, MANA_NAMES } from './state.js';
+import { addCrop, cropCount, FARM_MANA, GameState, MANA_IDS, MANA_NAMES } from './state.js';
 
 export interface TaskOption {
   id: string;
@@ -109,9 +109,9 @@ export function optionsFor(s: GameState, spot: Spot): TaskOption[] {
       if (p.stage === 'tilled')
         return (Object.keys(CROPS) as CropId[]).map((c) => ({
           id: `plant:${c}`,
-          label: `${CROPS[c].name}の種をまく（${s.inv.seeds[c]}）`,
+          label: `${CROPS[c].name}をまく（${cropCount(s, c)}）`,
           minutes: TASK_MINUTES.plant,
-          disabled: s.inv.seeds[c] <= 0 ? `${CROPS[c].name}の種がない` : null,
+          disabled: cropCount(s, c) <= 0 ? `${CROPS[c].name}を持っていない` : null,
         }));
       if (p.stage === 'ready') return [{ id: 'harvest', label: '収穫する', minutes: TASK_MINUTES.harvest, disabled: null }];
       const already = p.watered !== 'none' ? '今日はもう水をやった' : null;
@@ -275,7 +275,7 @@ export function runTask(s: GameState, spot: Spot, id: string): TaskResult {
     messages.push('畑を耕した。');
   } else if (id.startsWith('plant:') && p) {
     const crop = id.slice(6) as CropId;
-    s.inv.seeds[crop]--;
+    addCrop(s, crop, -1);
     p.stage = 'growing';
     p.crop = crop;
     p.growth = 0;
@@ -285,11 +285,11 @@ export function runTask(s: GameState, spot: Spot, id: string): TaskResult {
     p.watered = 'none';
     p.dry = false;
     p.pureDays = 0;
-    messages.push(`${CROPS[crop].name}の種をまいた。水とマナ（地・火・風）をあげると、次の朝に育つ。`);
+    messages.push(`${CROPS[crop].name}をまいた。水とマナ（地・火・風）をあげると、次の朝に育つ。`);
   } else if (id === 'harvest' && p && p.crop) {
     const c = CROPS[p.crop];
     const n = harvestYield(p.crop, p.pureDays);
-    s.inv.crops[p.crop] += n;
+    addCrop(s, p.crop, n);
     messages.push(n > c.yield ? `${c.name}を${n}つ収穫した！ きれいな水のおかげで、いつもより多い。` : `${c.name}を${n}つ収穫した！`);
     p.stage = 'tilled';
     p.crop = null;
@@ -409,20 +409,19 @@ export function inventoryItems(s: GameState): InventoryItem[] {
         { id: 'none', label: '畑にやる', disabled: '畑を調べて「水をやる」を選ぶ' },
       ],
     });
-  const CROP_ICON: Record<CropId, { seed: string; crop: string }> = { bean: { seed: 'bean', crop: 'bean' }, wheat: { seed: 'seed-wheat', crop: 'seed-wheat' } };
-  for (const c of Object.keys(CROPS) as CropId[]) {
-    if (s.inv.seeds[c] > 0)
-      items.push({ id: `seed:${c}`, icon: CROP_ICON[c].seed, name: `${CROPS[c].name}の種`, count: `${s.inv.seeds[c]}`, actions: none('耕した畑を調べると、まける') });
-  }
-  for (const c of Object.keys(CROPS) as CropId[]) {
+  const GRAIN_ICON: Record<GrainId, string> = { bean: 'bean', wheat: 'seed-wheat' };
+  for (const c of Object.keys(GRAIN_ICON) as GrainId[]) {
     if (s.inv.crops[c] > 0)
-      items.push({ id: `crop:${c}`, icon: CROP_ICON[c].crop, name: CROPS[c].name, count: `${s.inv.crops[c]}`, actions: none('まだ使い道がない（料理やウシのえさは準備中）') });
+      items.push({ id: `crop:${c}`, icon: GRAIN_ICON[c], name: CROPS[c].name, count: `${s.inv.crops[c]}`, actions: none('耕した畑を調べると、まける') });
   }
   for (const g of Object.keys(GOODS) as GoodsId[]) {
     if (s.inv.goods[g] <= 0) continue;
     const actions =
       g === 'apple'
-        ? [{ id: 'eat', label: '食べる', disabled: null }]
+        ? [
+            { id: 'eat', label: '食べる', disabled: null },
+            { id: 'none', label: '畑にまく', disabled: '耕した畑を調べると、まける' },
+          ]
         : g === 'fish'
           ? none('焼けば食べられそうだ（料理は準備中）')
           : none(FUELS.includes(g) ? '鍛冶小屋の炉で燃料に使う' : 'まだ使い道がない');
