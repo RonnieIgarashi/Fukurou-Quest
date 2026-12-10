@@ -1,3 +1,4 @@
+import { HitList } from '../src/core/hit.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dayOf, formatClock, minuteOfDay, isNight, isPastBedtime, nextMorning, START_TIME } from '../src/core/clock.js';
@@ -579,4 +580,15 @@ test('v0.9.4 で畑にまいたリンゴは、耕した土に戻して返す', (
   assert.equal(file?.game.plots[0].stage, 'tilled');
   assert.equal(file?.game.plots[0].crop, null);
   assert.equal(file?.game.inv.goods.apple, 1);
+});
+
+test('マウスで選ぶ範囲：後から足したものほど手前。範囲の外は何もない', () => {
+  const hits = new HitList();
+  hits.add({ x: 0, y: 0, w: 100, h: 100, key: 'cancel' });
+  hits.add({ x: 10, y: 10, w: 20, h: 20, key: 'ok' });
+  assert.equal(hits.at(15, 15)?.key, 'ok');
+  assert.equal(hits.at(30, 30)?.key, 'cancel');
+  assert.equal(hits.at(100, 50), null);
+  hits.clear();
+  assert.equal(hits.at(15, 15), null);
 });

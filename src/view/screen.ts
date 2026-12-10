@@ -2,6 +2,7 @@
 //  1. フィールド：出力の解像度のキャンバスに、800x450 のワールド単位で描く（背景の絵はなめらかに拡大）
 //  2. UI（枠・カーソル）：384x216 の座標で、出力と同じ大きさのキャンバスに描く
 //  3. 文字と顔画像：出力の解像度でそのまま描く（くっきり・滑らかに見せるため）
+import { HitList } from '../core/hit.js';
 import { toKana } from '../core/kana.js';
 import { BASE_H, BASE_W, Ctx, makeCanvas, VIEW_H, VIEW_W } from './gfx.js';
 
@@ -33,6 +34,8 @@ interface ImageCmd {
 export class Screen {
   /** ひらがなモード（漢字をひらがなにして出す） */
   kana = false;
+  /** マウスで選べる範囲（内部画面の px。描くたびに作り直す） */
+  readonly hits = new HitList();
   /** フィールド（800x450 のワールド単位で描く） */
   world: Ctx;
   private worldCanvas: HTMLCanvasElement;
@@ -76,6 +79,7 @@ export class Screen {
   }
 
   begin(): Ctx {
+    this.hits.clear();
     this.texts = [];
     this.images = [];
     for (const c of [this.world, this.base]) {

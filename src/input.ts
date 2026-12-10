@@ -1,6 +1,8 @@
 // キーボード入力。押しっぱなし（held）と、押した瞬間（pressed）を分けて持つ。
 // 将来スマホ対応するときは、画面上のボタンから press()/release() を呼べばよい。
 
+import { HitList } from './core/hit.js';
+
 export type Action = 'up' | 'down' | 'left' | 'right' | 'ok' | 'cancel' | 'menu' | 'run' | 'zoom';
 
 const KEYMAP: Record<string, Action> = {
@@ -47,6 +49,36 @@ export function initInput(): void {
     if (a) release(a);
   });
   window.addEventListener('blur', () => held.clear());
+}
+
+/**
+ * マウス（と指）の操作。乗せた項目にカーソルが移り、左クリックで決定、右クリックでもどる。
+ * 決定・もどるはキーと同じ扱いにするので、押したあとの動きはキー操作と変わらない
+ */
+export function initPointer(canvas: HTMLCanvasElement, hits: HitList, width: number, height: number): void {
+  const zoneAt = (e: MouseEvent) => {
+    const r = canvas.getBoundingClientRect();
+    return hits.at(((e.clientX - r.left) / r.width) * width, ((e.clientY - r.top) / r.height) * height);
+  };
+  const tap = (a: Action) => {
+    press(a);
+    release(a);
+  };
+  canvas.addEventListener('pointermove', (e) => {
+    const z = zoneAt(e);
+    z?.hover?.();
+    canvas.style.cursor = z?.key ? 'pointer' : 'default';
+  });
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    const z = zoneAt(e);
+    z?.hover?.();
+    if (z?.key) tap(z.key);
+  });
+  canvas.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    tap('cancel');
+  });
 }
 
 export const isHeld = (a: Action) => held.has(a);

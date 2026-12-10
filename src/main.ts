@@ -11,7 +11,7 @@ import { advance, checkBedtime, GameEvent, mokuAsleep, momoAsleep } from './core
 import { createGame, Dir, GameState, MANA_IDS, ManaId } from './core/state.js';
 import { fillName, Line, lookLines as lookLinesFor, Speaker, STORY, STORY_MOVIE, StoryId } from './core/story.js';
 import { inventoryItems, optionsFor, runItemAction, runTask, TaskOption } from './core/tasks.js';
-import { clearInput, endFrame, initInput, isHeld, wasPressed } from './input.js';
+import { clearInput, endFrame, initInput, isHeld, wasPressed, initPointer } from './input.js';
 import { BASE_H, BASE_W, Ctx, spriteImage, VIEW_W } from './view/gfx.js';
 import { movieExists, playMovie, portrait, preloadPortraits } from './view/media.js';
 import { drawCursor, drawFrame, Screen } from './view/screen.js';
@@ -38,6 +38,7 @@ const store: SaveStore = new LocalSaveStore(browserStorage());
 
 initInput();
 preloadPortraits(['player', 'moku', 'momo']);
+initPointer(canvas, screen.hits, BASE_W, BASE_H);
 
 type Scene = 'title' | 'slots' | 'name' | 'field';
 let scene: Scene = 'title';
@@ -97,6 +98,7 @@ function drawTitle(ctx: Ctx): void {
   TITLE_ITEMS.forEach((label, i) => {
     screen.text(BASE_W / 2 - 30, 124 + i * 16, label === 'もじ' ? kanaLabel() : label, { size: 11, color: i === titleIdx ? '#ffe066' : '#f4f0ff' });
     if (i === titleIdx) drawCursor(ctx, BASE_W / 2 - 44, 127 + i * 16, t);
+    screen.hits.add({ x: BASE_W / 2 - 50, y: 122 + i * 16, w: 100, h: 16, key: 'ok', hover: () => (titleIdx = i) });
   });
   screen.text(BASE_W / 2, 196, '↑↓ えらぶ　Z 決定　X もどる', { size: 9, align: 'center', color: '#b8b0e0' });
 }
@@ -148,6 +150,7 @@ function drawSlots(ctx: Ctx): void {
     const sel = i === slotIdx;
     if (sel) drawCursor(ctx, 48, y + 13, t);
     const col = sel ? '#ffe066' : '#f4f0ff';
+    if (!confirmOverwrite) screen.hits.add({ x: 60, y, w: 264, h: 34, key: 'ok', hover: () => (slotIdx = i) });
     screen.text(72, y + 6, `日記帳 ${i + 1}`, { size: 10, color: '#b8b0e0' });
     if (s) {
       screen.text(72, y + 18, `${s.playerName}　${s.day}日目 ${formatClock(s.clock)}`, { size: 11, color: col });
@@ -158,6 +161,8 @@ function drawSlots(ctx: Ctx): void {
     drawFrame(ctx, 92, 92, 200, 40, 0.97);
     screen.text(BASE_W / 2, 100, 'この日記帳に上書きしますか？', { size: 11, align: 'center' });
     screen.text(BASE_W / 2, 116, 'Z はい　　X いいえ', { size: 10, align: 'center', color: '#ffe066' });
+    screen.hits.add({ x: 140, y: 112, w: 50, h: 17, key: 'ok' });
+    screen.hits.add({ x: 194, y: 112, w: 52, h: 17, key: 'cancel' });
   }
 }
 
@@ -252,6 +257,7 @@ function drawName(ctx: Ctx): void {
         ctx.fillRect(x - 4, y - 1, 18, 14);
       }
       screen.text(x, y, k, { size: 11, color: sel ? '#ffe066' : '#f4f0ff' });
+      screen.hits.add({ x: x - 4, y: y - 1, w: 18, h: ch, key: 'ok', hover: () => (cur = { r, c }) });
     }),
   );
   COMMANDS.forEach((label, i) => {
@@ -260,6 +266,7 @@ function drawName(ctx: Ctx): void {
     const sel = cur.r === NAME_ROWS && cur.c === i;
     if (sel) drawCursor(ctx, x - 12, y + 3, t);
     screen.text(x, y, label, { size: 11, color: sel ? '#ffe066' : '#f4f0ff' });
+    screen.hits.add({ x: x - 14, y: y - 2, w: 60, h: 16, key: 'ok', hover: () => (cur = { r: NAME_ROWS, c: i }) });
   });
 }
 
@@ -970,6 +977,8 @@ function minutesLabel(o: TaskOption): string {
 
 function drawMenu(ctx: Ctx): void {
   if (!menu) return;
+  // 枠の外を押すと、ひとつもどる
+  screen.hits.add({ x: 0, y: 0, w: BASE_W, h: BASE_H, key: 'cancel' });
   if (menu.kind === 'task') {
     const m = menu;
     const w = 200;
@@ -977,7 +986,9 @@ function drawMenu(ctx: Ctx): void {
     const x = BASE_W - w - 10;
     const y = 46;
     drawFrame(ctx, x, y, w, h);
+    screen.hits.add({ x, y, w, h });
     m.options.forEach((o, i) => {
+      screen.hits.add({ x: x + 3, y: y + 6 + i * 16, w: w - 6, h: 16, key: 'ok', hover: () => (m.idx = i) });
       const sel = i === m.idx;
       const col = o.disabled ? '#7a74a0' : sel ? '#ffe066' : '#f4f0ff';
       if (sel) drawCursor(ctx, x + 6, y + 10 + i * 16, t);
@@ -991,6 +1002,7 @@ function drawMenu(ctx: Ctx): void {
     const mm = menu!;
     const sel = mm.kind === 'main' && i === mm.idx;
     if (sel) drawCursor(ctx, BASE_W - 90, 56 + i * 16, t);
+    if (mm.kind === 'main') screen.hits.add({ x: BASE_W - 94, y: 50 + i * 16, w: 82, h: 16, key: 'ok', hover: () => (mm.idx = i) });
     screen.text(BASE_W - 80, 53 + i * 16, label === 'もじ' ? kanaLabel() : label, { size: 10, color: sel ? '#ffe066' : '#f4f0ff' });
   });
   if (menu.kind === 'items') {
@@ -999,6 +1011,7 @@ function drawMenu(ctx: Ctx): void {
     const items = inventoryItems(game);
     const h = 26 + items.length * 14 + 14;
     drawFrame(ctx, 40, 46, 250, h);
+    if (m.act === null) screen.hits.add({ x: 40, y: 46, w: 250, h });
     screen.text(52, 52, 'もちもの', { size: 11, color: '#ffe066' });
     items.forEach((it, i) => {
       const y = 68 + i * 14;
@@ -1010,6 +1023,7 @@ function drawMenu(ctx: Ctx): void {
       if (img) screen.image(img, ...fitBox(img, 56 - big, y - 1 - big, 13 + 2 * big, 13 + 2 * big));
       screen.text(72, y, it.name, { size: 10, color: sel ? '#ffe066' : '#f4f0ff' });
       screen.text(280, y, it.count, { size: 10, align: 'right', color: '#b8b0e0' });
+      if (m.act === null) screen.hits.add({ x: 42, y: y - 2, w: 246, h: 14, key: 'ok', hover: () => (m.idx = i) });
     });
     screen.text(52, 68 + items.length * 14 + 2, `炉 変化中${game.forge.queue.length}・取り出せる火${game.forge.ready}　樽のきれいな水 ${game.water.barrelPure}/${WATER.BARREL}`, {
       size: 8,
@@ -1024,6 +1038,7 @@ function drawMenu(ctx: Ctx): void {
       it.actions.forEach((a, i) => {
         const sel = i === m.act;
         if (sel) drawCursor(ctx, 298, y0 + 3 + i * 14, t);
+        screen.hits.add({ x: 294, y: y0 - 2 + i * 14, w: w - 14, h: 14, key: 'ok', hover: () => (m.act = i) });
         screen.text(308, y0 + i * 14, a.label, { size: 10, color: a.disabled ? '#7a74a0' : sel ? '#ffe066' : '#f4f0ff' });
       });
     }
@@ -1061,6 +1076,7 @@ function drawMoviePlaceholder(ctx: Ctx, id: string): void {
 function drawField(ctx: Ctx): void {
   if (movie) {
     if (!movie.real) drawMoviePlaceholder(ctx, movie.id);
+    screen.hits.add({ x: 0, y: 0, w: BASE_W, h: BASE_H, key: 'ok' });
     return;
   }
   const clock = displayClock();
@@ -1087,6 +1103,7 @@ function drawField(ctx: Ctx): void {
     const h = Math.round(12 * b);
     drawFrame(ctx, cx - w / 2, cy - h, w, h, 0.85);
     screen.text(cx, cy - h + b, '！', { size: 9 * b, align: 'center', color: '#ffe066' });
+    screen.hits.add({ x: cx - w / 2 - 4, y: cy - h - 4, w: w + 8, h: h + 8, key: 'ok' });
   }
 
   if (busy) {
@@ -1101,7 +1118,10 @@ function drawField(ctx: Ctx): void {
   drawToasts(ctx);
   drawMenu(ctx);
   const b = beats[0];
-  if (b && b.kind === 'line') drawDialog(ctx, b.line);
+  if (b && b.kind === 'line') {
+    drawDialog(ctx, b.line);
+    screen.hits.add({ x: 0, y: 0, w: BASE_W, h: BASE_H, key: 'ok' });
+  }
 }
 
 // ---------------------------------------------------------------- ループ
