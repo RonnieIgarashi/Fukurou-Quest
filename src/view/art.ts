@@ -103,6 +103,19 @@ export function companionPose(kind: 'moku' | 'momo', dir: Dir, flap: boolean): {
   return { name: `${kind}-${view}${flap ? '-flap' : ''}`, mirror: dir === 'left' };
 }
 
+/** 寝姿の絵（tools/extract_sleep.py。2026-12-10 Ronnie） */
+export const SLEEP_POSES = {
+  moku: ['moku-sleep-front', 'moku-sleep-quarter', 'moku-sleep-side'],
+  momo: ['momo-sleep-front', 'momo-sleep-side', 'momo-sleep-back'],
+} as const;
+
+/** その晩の寝姿。眠っている間は変わらないよう、正午で区切って日ごとに順に変える */
+export function sleepPose(kind: 'moku' | 'momo', clock: number): string {
+  const night = Math.floor((clock - 12 * 60) / (24 * 60));
+  const poses = SLEEP_POSES[kind];
+  return poses[((night % poses.length) + poses.length) % poses.length];
+}
+
 // ---------------------------------------------------------------- 牛
 
 /** 牛の絵の倍率（白ウシの正面 200px を約76 に＝主人公より少し大きく。黒ウシは同じ倍率で、少しだけ大きく見える） */

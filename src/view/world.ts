@@ -8,7 +8,7 @@ import { Companion, Dir, GameState, Plot } from '../core/state.js';
 import { Ctx, drawAtFeet, drawShadow, makeCanvas, rng, SPRITE_SCALE, spriteImage, VIEW_H, VIEW_W } from './gfx.js';
 import { interiorImage, SMITHY_FIRE } from './interior.js';
 import { PICKUP_NAMES } from '../core/forage.js';
-import { art as spriteArt, itemArt, companionPose, COMPANION_BODY, COMPANION_SCALE, drawArtAtCenter, COW_SCALE, cowPose, drawArtAtFeet, LEAF_COUNT } from './art.js';
+import { art as spriteArt, itemArt, companionPose, COMPANION_BODY, COMPANION_SCALE, drawArtAtCenter, COW_SCALE, cowPose, sleepPose, drawArtAtFeet, LEAF_COUNT } from './art.js';
 import { Emitter, Particles, rand, smoke } from './particles.js';
 import { MOKU, MOMO, PLAYER, ZZZ } from './sprites.js';
 
@@ -1036,7 +1036,7 @@ type Drawable = { y: number; x: number; draw: (ctx: Ctx) => void };
 /** 仲間の前のフレームの位置（動いているかを見る） */
 const lastPos: Partial<Record<'moku' | 'momo', { x: number; y: number }>> = {};
 
-function companionDrawable(c: Companion, kind: 'moku' | 'momo', asleep: boolean, t: number): Drawable {
+function companionDrawable(c: Companion, kind: 'moku' | 'momo', asleep: boolean, t: number, clock: number): Drawable {
   // 飛べる2匹なので、起きているときはふわふわ浮く（ゆっくり、小さく）
   const cs = charScaleAt(c.area, c.y);
   const float = (asleep ? 0 : Math.sin(t * 2.2 + (kind === 'moku' ? 0 : 2)) * 1.5 - (kind === 'momo' ? 12 : 3)) * cs;
@@ -1051,11 +1051,11 @@ function companionDrawable(c: Companion, kind: 'moku' | 'momo', asleep: boolean,
       lastPos[kind] = { x: c.x, y: c.y };
       // 羽ばたきは1秒に4回ほど（速すぎると絵が読めない）
       const flap = !asleep && (kind === 'momo' ? Math.floor(t * 4.5) % 2 === 0 : moving ? Math.floor(t * 4) % 2 === 0 : Math.floor(t * 3) % 6 === 0);
-      const pose = companionPose(kind, asleep ? 'down' : c.dir, flap);
+      const pose = asleep ? { name: sleepPose(kind, clock), mirror: false } : companionPose(kind, c.dir, flap);
       const img = spriteArt(pose.name);
       if (img) {
-        // 眠っているときは正面の絵を少しつぶし、ゆっくり呼吸させる
-        const squash = asleep ? 0.9 + Math.sin(t * 1.6) * 0.015 : 1 + Math.sin(t * 2.4 + (kind === 'moku' ? 0 : 1)) * 0.01;
+        // 眠っているときは寝姿の絵で、ゆっくり呼吸させる
+        const squash = asleep ? 1 + Math.sin(t * 1.6) * 0.015 : 1 + Math.sin(t * 2.4 + (kind === 'moku' ? 0 : 1)) * 0.01;
         if (asleep) drawArtAtFeet(ctx, img, c.x, c.y + 1, COMPANION_SCALE[kind] * cs, pose.mirror, squash);
         // 起きているときは、羽ばたいても体の位置が変わらないよう重心でそろえる
         else drawArtAtCenter(ctx, pose.name, img, c.x, c.y + float + 1 - COMPANION_BODY[kind] * cs, COMPANION_SCALE[kind] * cs, pose.mirror, squash);
@@ -1172,9 +1172,9 @@ export function drawWorld(ctx: Ctx, s: GameState, anim: PlayerAnim, t: number, c
 
   // 仲間（同じエリアにいるときだけ）
   const moku = s.companions.moku;
-  if (moku.met && moku.area === area) items.push(companionDrawable(moku, 'moku', mokuAsleep(clock), t));
+  if (moku.met && moku.area === area) items.push(companionDrawable(moku, 'moku', mokuAsleep(clock), t, clock));
   const momo = s.companions.momo;
-  if (momo.met && momo.area === area) items.push(companionDrawable(momo, 'momo', momoAsleep(clock), t));
+  if (momo.met && momo.area === area) items.push(companionDrawable(momo, 'momo', momoAsleep(clock), t, clock));
 
   // 主人公
   const p = s.player;
