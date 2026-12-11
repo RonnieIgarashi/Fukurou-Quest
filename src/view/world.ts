@@ -1116,6 +1116,11 @@ export function darkness(hour: number): number {
   return Math.min(1, Math.max(0, (1 - (r + g + b) / (3 * 255)) / 0.6));
 }
 
+/** 牛小屋の左上のランタン（ガラスの真ん中）と、窓ガラスの形 */
+const BARN_LANTERN = { x: 134, y: 293 };
+const BARN_WINDOW: [number, number][] = [[238, 220], [338, 190], [340, 280], [240, 310]];
+const BARN_WINDOW_BOX = { x0: 236, y0: 188, x1: 342, y1: 312 };
+
 function glow(ctx: Ctx, x: number, y: number, r: number, color: string, alpha: number): void {
   const g = ctx.createRadialGradient(x, y, 0, x, y, r);
   g.addColorStop(0, color.replace('A', String(alpha)));
@@ -1226,7 +1231,8 @@ export function drawWorld(ctx: Ctx, s: GameState, anim: PlayerAnim, t: number, c
   // ---- 光
   const hour = hourFloat(clock);
   const dark = darkness(hour);
-  if (area === 'village') {
+  // 外（村・森）は空の色で暗くする
+  if (area === 'village' || area === 'forest') {
     const [r, g, b] = skyColor(hour);
     if (r + g + b < 765) {
       ctx.globalCompositeOperation = 'multiply';
@@ -1234,6 +1240,10 @@ export function drawWorld(ctx: Ctx, s: GameState, anim: PlayerAnim, t: number, c
       ctx.fillRect(cam.x, cam.y, vw(), vh());
       ctx.globalCompositeOperation = 'source-over';
     }
+  }
+  if (area === 'forest') {
+    // 森は明かりなし
+  } else if (area === 'village') {
     if (dark > 0.15) {
       ctx.globalCompositeOperation = 'lighter';
       for (const w of WINDOWS.hut) {
@@ -1260,6 +1270,21 @@ export function drawWorld(ctx: Ctx, s: GameState, anim: PlayerAnim, t: number, c
     }
   } else {
     // 室内：夜は暗く、ろうそくや炉の明かりが灯る
+    if (area === 'barn') {
+      // 窓の外は空の色（夜は暗い青）
+      const [r, g, b] = skyColor(hour);
+      if (r + g + b < 765) {
+        ctx.save();
+        ctx.beginPath();
+        BARN_WINDOW.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+        ctx.closePath();
+        ctx.clip();
+        ctx.globalCompositeOperation = 'multiply';
+        ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+        ctx.fillRect(BARN_WINDOW_BOX.x0, BARN_WINDOW_BOX.y0, BARN_WINDOW_BOX.x1 - BARN_WINDOW_BOX.x0, BARN_WINDOW_BOX.y1 - BARN_WINDOW_BOX.y0);
+        ctx.restore();
+      }
+    }
     if (dark > 0.05) {
       ctx.globalCompositeOperation = 'multiply';
       const k = 1 - 0.45 * dark;
@@ -1268,6 +1293,12 @@ export function drawWorld(ctx: Ctx, s: GameState, anim: PlayerAnim, t: number, c
       ctx.globalCompositeOperation = 'source-over';
     }
     ctx.globalCompositeOperation = 'lighter';
+    if (area === 'barn' && dark > 0.15) {
+      // 左上のランタンに火が入る（ゆらぐ）
+      const f = 0.04 * Math.sin(t * 9) + 0.03 * Math.sin(t * 13.7);
+      glow(ctx, BARN_LANTERN.x, BARN_LANTERN.y, 16, 'rgba(255, 220, 140, A)', (0.9 + f) * dark);
+      glow(ctx, BARN_LANTERN.x, BARN_LANTERN.y + 10, 190, 'rgba(255, 170, 80, A)', (0.32 + f) * dark);
+    }
     if (area === 'hut') glow(ctx, 496, 112, 110, 'rgba(255, 190, 110, A)', 0.15 + 0.3 * dark + 0.03 * Math.sin(t * 9));
     if (area === 'smithy') {
       const f = forgeBusy ? 0.55 + 0.08 * Math.sin(t * 7) : 0.12;

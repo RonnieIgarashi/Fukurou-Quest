@@ -215,7 +215,8 @@ function plotStatus(s: GameState, spot: Spot): string {
   if (!p || !p.crop) return '何も植わっていない。';
   const c = CROPS[p.crop];
   const left = c.days - p.growth;
-  const stall = p.dry ? ' 水が無く、育たなかった。' : p.stalled ? ' マナが無く、育たなかった。' : '';
+  // ゆうべ育たなかった理由。今日その分をもうあげていれば言わない（水をやったのに「水が無い」と出ると食い違うため）
+  const stall = p.dry && p.watered === 'none' ? ' ゆうべは水が無く、育たなかった。' : p.stalled && !p.fed ? ' ゆうべはマナが無く、育たなかった。' : '';
   const today = p.watered === 'pure' ? '今日はきれいな水をやった。' : p.watered === 'river' ? '今日は川の水をやった。' : '今日はまだ水をやっていない。';
   const mana = p.fed ? 'マナはあげてある。' : 'マナはまだあげていない。';
   return `${c.name}が育っている。収穫まであと${left}日。${today}${mana}${stall}`;
@@ -349,11 +350,11 @@ export function runTask(s: GameState, spot: Spot, id: string): TaskResult {
     s.water.barrelPure -= WATER.WATERING;
     s.water.carried.pure++;
     pass(TASK_MINUTES.drawWater);
-    messages.push(`きれいな水を1杯くんだ。（持っている水 きれい${s.water.carried.pure}・川${s.water.carried.river}）`);
+    messages.push('きれいな水を1杯くんだ。');
   } else if (id === 'drawRiver') {
     s.water.carried.river++;
     pass(TASK_MINUTES.drawWater);
-    messages.push(`川の水を1杯くんだ。（持っている水 きれい${s.water.carried.pure}・川${s.water.carried.river}）`);
+    messages.push('川の水を1杯くんだ。');
   } else if (id === 'lookBarrel') {
     messages.push(
       s.water.barrelPure > 0

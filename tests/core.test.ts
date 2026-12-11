@@ -635,3 +635,16 @@ test('牛小屋：広場側の扉から入り、中は柵の手前を歩けて�
   assert.equal(isBlockedAt('barn', 100, 300), true);
   assert.equal(spotAt('barn', 660, 340)?.id, 'barnSilo');
 });
+
+test('畑の様子：ゆうべ水が無くても、今日水をやったあとは「水が無く育たなかった」と言わない', () => {
+  const g = createGame('テスト');
+  const spot: Spot = { kind: 'plot', plot: 0 };
+  const p = g.plots[0];
+  Object.assign(p, { stage: 'growing', crop: Object.keys(CROPS)[0], growth: 0, dry: true, stalled: false, watered: 'none', fed: false });
+  const before = runTask(g, spot, 'lookPlot').messages.join('');
+  assert.match(before, /水が無く/);
+  p.watered = 'pure';
+  const after = runTask(g, spot, 'lookPlot').messages.join('');
+  assert.doesNotMatch(after, /水が無く/);
+  assert.match(after, /今日はきれいな水をやった/);
+});
