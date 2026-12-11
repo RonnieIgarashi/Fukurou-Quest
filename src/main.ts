@@ -437,13 +437,13 @@ function movePlayer(dt: number): void {
 
 /**
  * 建物の入口・出口に歩いて入ったら、Z を押さなくても出入りする（2026-11-17 Ronnie 指示）。
- * 入口は上へ、出口は下へ歩いて踏んだときだけ（向きを変えただけでは出入りしない）。
+ * 入口は上へ（牛小屋は左へ）、出口は下へ歩いて踏んだときだけ（向きを変えただけでは出入りしない）。
  */
 function autoDoor(dx: number, dy: number): void {
   const p = game.player;
   const s = spotAt(p.area, p.x, p.y - 3);
   if (!s) return;
-  if (s.kind === 'enter' && dy < 0) moveTo(s.id as AreaId, ENTRANCES[s.id as AreaId], 'up');
+  if (s.kind === 'enter' && (s.dir === 'left' ? dx < 0 : dy < 0)) moveTo(s.id as AreaId, ENTRANCES[s.id as AreaId], 'up');
   else if (s.kind === 'exit' && dy > 0) {
     const from = p.area as Exclude<AreaId, 'village'>;
     moveTo('village', EXIT_TO_VILLAGE[from], 'down');

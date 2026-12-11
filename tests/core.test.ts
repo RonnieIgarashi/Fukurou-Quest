@@ -3,7 +3,7 @@ import { HitList } from '../src/core/hit.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dayOf, formatClock, minuteOfDay, isNight, isPastBedtime, nextMorning, START_TIME } from '../src/core/clock.js';
-import { AREAS, bridgeDeck, charScaleAt, footFree, HOME, isBlockedAt, nearestFree, PLOTS, Spot, spotAt, WAKE } from '../src/core/map.js';
+import { AREAS, bridgeDeck, charScaleAt, ENTRANCES, EXIT_TO_VILLAGE, footFree, HOME, isBlockedAt, nearestFree, PLOTS, Spot, spotAt, WAKE } from '../src/core/map.js';
 import { appendKana, backspace, isValidName, KANA_GRID } from '../src/core/names.js';
 import { BODY, CROPS, FORGE, MINUTES_PER_DAY, TIME, WATER } from '../src/core/params.js';
 import { LocalSaveStore, MemoryKeyValue } from '../src/core/save/localStore.js';
@@ -614,4 +614,24 @@ test('仲間は瞬間移動せず、家に入って寝床まで飛び、起き�
   run(true, () => isResting(c, 'moku', true));
   run(false, () => c.area === 'village');
   assert.equal(stepCompanion(c, 'moku', false, dt), 'free');
+});
+
+test('牛小屋：広場側の扉から入り、中は柵の手前を歩けて、右の扉から出る', () => {
+  // 村の入口と、出てきた所（出てきた所は入口に重ならない。重なると出た途端に入り直す）
+  assert.deepEqual(spotAt('village', 758, 690), { kind: 'enter', id: 'barn', dir: 'left' });
+  assert.ok(footFree('village', 758, 690)); // 扉の前まで歩ける
+  const out = EXIT_TO_VILLAGE.barn;
+  assert.ok(footFree('village', out.x, out.y));
+  assert.notEqual(spotAt('village', out.x, out.y - 3)?.kind, 'enter');
+  // 入った所は歩けて、出口には重ならない
+  const inn = ENTRANCES.barn;
+  assert.ok(footFree('barn', inn.x, inn.y));
+  assert.notEqual(spotAt('barn', inn.x, inn.y - 3)?.kind, 'exit');
+  assert.deepEqual(spotAt('barn', 798, 710), { kind: 'exit', id: 'village' });
+  // 床のまん中は歩け、柵の中（寝わら）・飼い葉桶・壁の外は通れない
+  assert.equal(isBlockedAt('barn', 620, 520), false);
+  assert.equal(isBlockedAt('barn', 480, 380), true);
+  assert.equal(isBlockedAt('barn', 500, 460), true);
+  assert.equal(isBlockedAt('barn', 100, 300), true);
+  assert.equal(spotAt('barn', 660, 340)?.id, 'barnSilo');
 });

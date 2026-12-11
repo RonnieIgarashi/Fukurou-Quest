@@ -6,7 +6,7 @@
 export type Pt = readonly [number, number];
 export type Poly = readonly Pt[];
 
-export type AreaId = 'village' | 'hut' | 'smithy' | 'forest';
+export type AreaId = 'village' | 'hut' | 'smithy' | 'forest' | 'barn';
 
 /**
  * 調べられる場所の種類
@@ -22,6 +22,8 @@ export interface Spot {
   id?: string;
   /** plot のときの畑の番号 */
   plot?: number;
+  /** enter で、歩いて入るときの向き（無ければ上。牛小屋は横の壁の扉なので左） */
+  dir?: 'up' | 'left';
 }
 
 export interface Area {
@@ -210,7 +212,9 @@ const VILLAGE: Area = {
       [400, 950],
       [640, 945],
       [700, 745],
-      [770, 725],
+      // 牛小屋の右の壁（扉）の前まで
+      [748, 726],
+      [748, 660],
     ],
     // 浜辺
     [
@@ -289,7 +293,9 @@ const VILLAGE: Area = {
     { spot: { kind: 'barrel' }, poly: rect(410, 948, 604, 1030) },
     { spot: { kind: 'look', id: 'cows' }, poly: PEN },
     { spot: { kind: 'look', id: 'cows' }, poly: rect(430, 860, 700, 950) },
-    { spot: { kind: 'look', id: 'cabin' }, poly: rect(556, 640, 770, 728) },
+    // 牛小屋（兼 物置小屋。2026-12-11）：広場側の扉（小屋の右の壁）へ、左に歩いて入る
+    { spot: { kind: 'enter', id: 'barn', dir: 'left' }, poly: rect(740, 662, 770, 722) },
+    { spot: { kind: 'look', id: 'cabin' }, poly: rect(556, 640, 706, 728) },
     { spot: { kind: 'look', id: 'river' }, poly: rect(320, 940, 386, 1100) },
     {
       spot: { kind: 'look', id: 'sea' },
@@ -681,7 +687,52 @@ const FOREST: Area = {
   depth: { far: 222, farScale: 0.72, near: 615, nearScale: 1.5 },
 };
 
-export const AREAS: Record<AreaId, Area> = { village: VILLAGE, hut: HUT, smithy: SMITHY, forest: FOREST };
+/**
+ * 牛小屋（兼 物置小屋）の中（Ronnie の絵 docs/concept/barn_interior.jpg を tools/prepare_barn.py で 1000x750 にしたもの。2026-12-11）。
+ * 右手前の両開きの扉が広場への出入口。奥のロープの柵の中はウシの寝わら（今は入れない）、石のアーチの先はサイロ（絵ができたら行ける）
+ */
+const BARN: Area = {
+  w: 1000,
+  h: 750,
+  image: 'assets/maps/barn.jpg',
+  walkable: [
+    [
+      // 木箱の右から、ロープの柵の少し手前を通ってアーチの前、棚の手前、右の扉まで（柵の上に立って見えないように）
+      [330, 545], [330, 528], [392, 532], [454, 466], [504, 422], [548, 402], [604, 396], [640, 404], [700, 404],
+      [726, 412], [730, 480], [848, 508], [850, 560],
+      // 右の扉（出口）
+      [850, 714], [758, 714], [756, 604],
+      // 手前の低い壁と、まん中の扉（閉じている）の内側（壁ぞいを横に歩いて引っかからないよう、線はまっすぐに）
+      [462, 604], [450, 592], [338, 562],
+    ],
+  ],
+  blocked: [
+    [[437, 470], [552, 400], [572, 410], [566, 442], [470, 506], [440, 498]], // 飼い葉桶（脚の下の床）
+    ellipse(427, 516, 24, 13), // 手桶
+  ],
+  open: [],
+  spots: [
+    { spot: { kind: 'exit', id: 'village' }, poly: rect(745, 692, 852, 740) },
+    { spot: { kind: 'look', id: 'barnHay' }, poly: [[250, 330], [600, 330], [600, 372], [540, 380], [450, 445], [386, 515], [250, 515]] },
+    { spot: { kind: 'look', id: 'barnTrough' }, poly: [[430, 470], [550, 396], [578, 404], [572, 446], [472, 512], [432, 504]] },
+    { spot: { kind: 'look', id: 'barnBucket' }, poly: ellipse(427, 516, 30, 18) },
+    { spot: { kind: 'look', id: 'barnSilo' }, poly: rect(606, 290, 726, 394) },
+    { spot: { kind: 'look', id: 'barnShelf' }, poly: [[726, 250], [910, 250], [910, 506], [845, 506], [730, 478]] },
+    { spot: { kind: 'look', id: 'barnCrate' }, poly: rect(200, 430, 330, 560) },
+  ],
+  occluders: [
+    {
+      // 飼い葉桶（前後は下端の形で決める）
+      baseY: 505,
+      outline: true,
+      poly: [[436, 452], [555, 398], [572, 406], [570, 440], [500, 488], [478, 504], [462, 506], [440, 500]],
+    },
+    { baseY: 532, outline: true, poly: [[404, 492], [410, 482], [446, 482], [452, 492], [448, 528], [432, 534], [418, 534], [406, 528]] }, // 手桶
+  ],
+  charScale: 1.6,
+};
+
+export const AREAS: Record<AreaId, Area> = { village: VILLAGE, hut: HUT, smithy: SMITHY, forest: FOREST, barn: BARN };
 
 // ================================================================ 出入りと寝床
 
@@ -694,11 +745,13 @@ export const ENTRANCES: Record<AreaId, { x: number; y: number }> = {
   hut: { x: 462, y: 652 },
   smithy: { x: 400, y: 378 },
   forest: { x: 500, y: 575 },
+  barn: { x: 798, y: 668 },
 };
 export const EXIT_TO_VILLAGE: Record<Exclude<AreaId, 'village'>, { x: number; y: number }> = {
   hut: HOME,
   smithy: { x: 1578, y: 1160 },
   forest: { x: 1525, y: 628 },
+  barn: { x: 790, y: 700 },
 };
 
 /** 朝に目覚める場所（小屋の中、ベッドの横） */

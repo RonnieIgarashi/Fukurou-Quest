@@ -67,10 +67,17 @@ export const LOOK: Record<string, Line[]> = {
     { speaker: 'player', text: '水くみ場の水樽だ。川の水がたっぷりたまっている。' },
     { speaker: 'player', text: 'ここで飲み水を用意できそうだ。' },
   ],
-  cabin: [
-    { speaker: 'player', text: '丸太の小屋と、石の塔だ。中はまた今度のぞいてみよう。' },
-    { speaker: 'narration', text: '（室内の絵ができたら入れるようになります）' },
+  cabin: [{ speaker: 'player', text: '丸太の牛小屋と、石の塔（サイロ）だ。広場側の右の扉から中に入れる。' }],
+  // 牛小屋の中（2026-12-11）【仮】
+  barnHay: [{ speaker: 'player', text: 'ロープで仕切った寝わらだ。ウシを飼えるようになったら、ここで休ませよう。' }],
+  barnTrough: [{ speaker: 'player', text: '飼い葉桶だ。ウシのえさと水をここに入れるらしい。' }],
+  barnBucket: [{ speaker: 'player', text: '木の手桶だ。水を運ぶのに使えそうだ。' }],
+  barnSilo: [
+    { speaker: 'player', text: '石のアーチの先は、塔（サイロ）につながっているようだ。' },
+    { speaker: 'narration', text: '（サイロの絵ができたら行けるようになります）' },
   ],
+  barnShelf: [{ speaker: 'player', text: '物置の棚だ。縄や毛布、袋や壺がしまってある。' }],
+  barnCrate: [{ speaker: 'player', text: '木箱と、壁に立てかけたくわやフォークだ。畑仕事の道具がそろっている。' }],
   river: [{ speaker: 'player', text: '澄んだ川だ。水のマナがあれば、飲み水にできるかもしれない。' }],
   hutWindow: [{ speaker: 'player', text: '窓から村の広場が見える。' }],
   perch: [{ speaker: 'moku', text: 'ここ、ぼくの止まり木！ 夜はここで寝るんだ。' }],
