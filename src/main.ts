@@ -118,6 +118,7 @@ async function openSlots(mode: 'new' | 'continue'): Promise<void> {
     toast('つづきのデータがありません。');
     return;
   }
+  toasts = []; // タイトルで出した知らせを、次の画面へ持ち越さない
   slotMode = mode;
   slotIdx = mode === 'continue' ? Math.max(0, slotList.findIndex((s) => s)) : Math.max(0, slotList.findIndex((s) => !s));
   confirmOverwrite = false;
@@ -239,7 +240,8 @@ function updateName(): void {
 function drawName(ctx: Ctx): void {
   drawTitleBackdrop(ctx);
   drawFrame(ctx, 40, 6, 304, 34);
-  screen.text(52, 11, 'あなたの名前は？（カタカナ6文字まで）', { size: 10, color: '#b8b0e0' });
+  // 知らせは質問文の場所に出す。文字は枠で隠せないので、その間は質問文を出さない
+  if (!toasts.some((m) => t - m.t0 < 4)) screen.text(52, 11, 'あなたの名前は？（カタカナ6文字まで）', { size: 10, color: '#b8b0e0' });
   const shown = [...nameStr].concat(Array(NAME_MAX).fill('＿')).slice(0, NAME_MAX);
   shown.forEach((ch, i) => screen.text(140 + i * 18, 23, ch, { size: 13, color: i < [...nameStr].length ? '#fff6d8' : '#6f68b0' }));
   drawFrame(ctx, 40, 44, 304, 166);
@@ -889,16 +891,24 @@ function drawHud(ctx: Ctx, clock: number): void {
   });
 }
 
+/** いちばん下の知らせの上端。画面ごとに、読ませたい文字と重ならない所を選ぶ */
+function toastBottom(): number {
+  if (scene === 'title') return 178; // メニューの枠（〜176）と操作方法（196〜）の間
+  if (scene === 'name') return 5; // 「あなたの名前は？」と入れ替わりで出す。下に出すと「けす／けってい」が隠れる
+  return beats.length && scene === 'field' ? 132 : BASE_H - 22;
+}
+
 function drawToasts(ctx: Ctx): void {
   toasts = toasts.filter((m) => t - m.t0 < 4);
-  toasts.forEach((m, i) => {
+  // タイトルと名前入力は空きが1行分しかないので、いちばん新しい知らせだけ出す
+  const shown = scene === 'title' || scene === 'name' ? toasts.slice(-1) : toasts;
+  shown.forEach((m, i) => {
     const age = t - m.t0;
     const a = age > 3.4 ? (4 - age) / 0.6 : 1;
     const w = Math.min(340, screen.textWidth(m.text, 10) + 16);
     const x = (BASE_W - w) / 2;
     // 画面の下側に出す（会話中は会話枠の上）。新しいものほど下
-    const bottom = beats.length && scene === 'field' ? 132 : BASE_H - 22;
-    const y = bottom - (toasts.length - 1 - i) * 18;
+    const y = toastBottom() - (shown.length - 1 - i) * 18;
     ctx.globalAlpha = a;
     drawFrame(ctx, x, y, w, 16, 0.85);
     ctx.globalAlpha = 1;
