@@ -1,5 +1,6 @@
 import { isResting, stepCompanion } from '../src/core/companion.js';
 import { HitList } from '../src/core/hit.js';
+import { runHeld } from '../src/core/runKey.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dayOf, formatClock, minuteOfDay, isNight, isPastBedtime, nextMorning, START_TIME } from '../src/core/clock.js';
@@ -647,4 +648,12 @@ test('畑の様子：ゆうべ水が無くても、今日水をやったあと�
   const after = runTask(g, spot, 'lookPlot').messages.join('');
   assert.doesNotMatch(after, /水が無く/);
   assert.match(after, /今日はきれいな水をやった/);
+});
+
+test('走るキー：左右どちらの Shift でも走り、片方を離してももう片方を押していれば走り続ける', () => {
+  assert.equal(runHeld({ key: 'Shift', shiftKey: true }, 'keydown'), true);
+  assert.equal(runHeld({ key: 'ArrowRight', shiftKey: true }, 'keydown'), true);
+  assert.equal(runHeld({ key: 'Shift', shiftKey: true }, 'keyup'), true); // もう片方を押している
+  assert.equal(runHeld({ key: 'Shift', shiftKey: false }, 'keyup'), false);
+  assert.equal(runHeld({ key: 'ArrowRight', shiftKey: false }, 'keydown'), false);
 });

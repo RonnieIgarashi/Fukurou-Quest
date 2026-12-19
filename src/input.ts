@@ -2,6 +2,7 @@
 // 将来スマホ対応するときは、画面上のボタンから press()/release() を呼べばよい。
 
 import { HitList } from './core/hit.js';
+import { runHeld } from './core/runKey.js';
 
 export type Action = 'up' | 'down' | 'left' | 'right' | 'ok' | 'cancel' | 'menu' | 'run' | 'zoom';
 
@@ -20,8 +21,6 @@ const KEYMAP: Record<string, Action> = {
   KeyX: 'cancel',
   Backspace: 'cancel',
   Escape: 'menu',
-  ShiftLeft: 'run',
-  ShiftRight: 'run',
   KeyQ: 'zoom',
 };
 
@@ -37,14 +36,22 @@ export function release(a: Action): void {
   held.delete(a);
 }
 
+/** 走るキーは左右の Shift のどちらでもよいので、キーを押す・離すたびに Shift の印を見て合わせる */
+function syncRun(e: KeyboardEvent, type: 'keydown' | 'keyup'): void {
+  if (runHeld(e, type)) press('run');
+  else release('run');
+}
+
 export function initInput(): void {
   window.addEventListener('keydown', (e) => {
+    syncRun(e, 'keydown');
     const a = KEYMAP[e.code];
     if (!a) return;
     e.preventDefault();
     if (!e.repeat) press(a);
   });
   window.addEventListener('keyup', (e) => {
+    syncRun(e, 'keyup');
     const a = KEYMAP[e.code];
     if (a) release(a);
   });
