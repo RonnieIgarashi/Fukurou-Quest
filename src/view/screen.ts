@@ -4,6 +4,7 @@
 //  3. 文字と顔画像：出力の解像度でそのまま描く（くっきり・滑らかに見せるため）
 import { HitList } from '../core/hit.js';
 import { toKana } from '../core/kana.js';
+import { wrapLabel, wrapText } from '../core/wrap.js';
 import { BASE_H, BASE_W, Ctx, makeCanvas, VIEW_H, VIEW_W } from './gfx.js';
 
 export const FONT = '"DotGothic16", "MS Gothic", "Osaka-Mono", monospace';
@@ -31,6 +32,16 @@ interface ImageCmd {
   h: number;
 }
 
+/** 上に重ねた枠と、それより前に出した文字・画像の数 */
+interface Cover {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  texts: number;
+  images: number;
+}
+
 export class Screen {
   /** ひらがなモード（漢字をひらがなにして出す） */
   kana = false;
@@ -49,6 +60,7 @@ export class Screen {
   private scale = 1;
   private texts: TextCmd[] = [];
   private images: ImageCmd[] = [];
+  private covers: Cover[] = [];
   private readonly measure: Ctx;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -82,6 +94,7 @@ export class Screen {
     this.hits.clear();
     this.texts = [];
     this.images = [];
+    this.covers = [];
     for (const c of [this.world, this.base]) {
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.globalAlpha = 1;
@@ -123,21 +136,39 @@ export class Screen {
     return this.measure.measureText(text).width / 4;
   }
 
-  /** 幅に収まるように折り返す（行頭に句読点が来ないようにする） */
+  /** 幅に収まるように折り返す */
   wrap(text: string, maxW: number, size = 11): string[] {
-    const lines: string[] = [];
-    if (this.kana) text = toKana(text);
-    for (const para of text.split('\n')) {
-      let line = '';
-      for (const ch of [...para]) {
-        if (line && this.textWidth(line + ch, size) > maxW && !'、。！？」）…'.includes(ch)) {
-          lines.push(line);
-          line = ch;
-        } else line += ch;
-      }
-      lines.push(line);
+    return wrapText(this.kana ? toKana(text) : text, maxW, (s) => this.textWidth(s, size));
+  }
+
+  /** 見出し・知らせ用の折り返し（1行に入らなければ、まず「（」の前で分ける） */
+  wrapLabel(text: string, maxW: number, size = 10): string[] {
+    return wrapLabel(this.kana ? toKana(text) : text, maxW, (s) => this.textWidth(s, size));
+  }
+
+  /**
+   * ほかの物の上に重ねる枠。文字と画像は枠より手前に描くので、そのままでは下の文字が透けて重なる。
+   * この枠より前に出した文字・画像を、枠の中だけ描かないようにする
+   */
+  panel(x: number, y: number, w: number, h: number, alpha = 0.97): void {
+    drawFrame(this.base, x, y, w, h, alpha);
+    this.covers.push({ x, y, w, h, texts: this.texts.length, images: this.images.length });
+  }
+
+  /** 後から重ねた枠の所を避けて描く */
+  private uncovered(covers: Cover[], draw: () => void): void {
+    if (!covers.length) return draw();
+    const o = this.out;
+    const s = this.scale;
+    o.save();
+    for (const c of covers) {
+      o.beginPath();
+      o.rect(0, 0, this.canvas.width, this.canvas.height);
+      o.rect(c.x * s, c.y * s, c.w * s, c.h * s);
+      o.clip('evenodd');
     }
-    return lines;
+    draw();
+    o.restore();
   }
 
   present(): void {
@@ -147,19 +178,29 @@ export class Screen {
     o.drawImage(this.worldCanvas, 0, 0);
     o.drawImage(this.uiCanvas, 0, 0);
     o.imageSmoothingEnabled = true;
-    for (const im of this.images) o.drawImage(im.img, im.x * s, im.y * s, im.w * s, im.h * s);
+    this.images.forEach((im, i) =>
+      this.uncovered(
+        this.covers.filter((c) => c.images > i),
+        () => o.drawImage(im.img, im.x * s, im.y * s, im.w * s, im.h * s),
+      ),
+    );
     o.textBaseline = 'top';
-    for (const t of this.texts) {
-      o.font = `${t.size * s}px ${FONT}`;
-      o.textAlign = t.align;
-      o.globalAlpha = t.alpha;
-      if (t.shadow) {
-        o.fillStyle = t.shadow;
-        o.fillText(t.text, t.x * s + s, t.y * s + s);
-      }
-      o.fillStyle = t.color;
-      o.fillText(t.text, t.x * s, t.y * s);
-    }
+    this.texts.forEach((t, i) =>
+      this.uncovered(
+        this.covers.filter((c) => c.texts > i),
+        () => {
+          o.font = `${t.size * s}px ${FONT}`;
+          o.textAlign = t.align;
+          o.globalAlpha = t.alpha;
+          if (t.shadow) {
+            o.fillStyle = t.shadow;
+            o.fillText(t.text, t.x * s + s, t.y * s + s);
+          }
+          o.fillStyle = t.color;
+          o.fillText(t.text, t.x * s, t.y * s);
+        },
+      ),
+    );
     o.globalAlpha = 1;
   }
 }

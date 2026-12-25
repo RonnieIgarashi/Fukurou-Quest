@@ -9,6 +9,8 @@ export interface Zone {
   hover?: () => void;
   /** 左クリックで押したことにするキー。無ければ何もしない（下の範囲へのクリックを止めるだけ） */
   key?: 'ok' | 'cancel';
+  /** 左クリックでキーの代わりにすること（一覧を送る など） */
+  click?: () => void;
 }
 
 export class HitList {

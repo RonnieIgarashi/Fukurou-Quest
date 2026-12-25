@@ -160,11 +160,14 @@ function drawSlots(ctx: Ctx): void {
     } else screen.text(72, y + 18, '（まだ何も書かれていない）', { size: 11, color: sel ? col : '#8a84b0' });
   });
   if (confirmOverwrite) {
-    drawFrame(ctx, 92, 92, 200, 40, 0.97);
-    screen.text(BASE_W / 2, 100, 'この日記帳に上書きしますか？', { size: 11, align: 'center' });
-    screen.text(BASE_W / 2, 116, 'Z はい　　X いいえ', { size: 10, align: 'center', color: '#ffe066' });
-    screen.hits.add({ x: 140, y: 112, w: 50, h: 17, key: 'ok' });
-    screen.hits.add({ x: 194, y: 112, w: 52, h: 17, key: 'cancel' });
+    const q = screen.wrapLabel('この日記帳に上書きしますか？', 208, 11);
+    const w = Math.max(200, ...q.map((l) => screen.textWidth(l, 11) + 24));
+    const y = 116 + (q.length - 1) * 13;
+    screen.panel((BASE_W - w) / 2, 92, w, y - 76);
+    q.forEach((l, i) => screen.text(BASE_W / 2, 100 + i * 13, l, { size: 11, align: 'center' }));
+    screen.text(BASE_W / 2, y, 'Z はい　　X いいえ', { size: 10, align: 'center', color: '#ffe066' });
+    screen.hits.add({ x: 140, y: y - 4, w: 50, h: 17, key: 'ok' });
+    screen.hits.add({ x: 194, y: y - 4, w: 52, h: 17, key: 'cancel' });
   }
 }
 
@@ -292,7 +295,8 @@ let holdAfterDialog = false;
 type Menu =
   | { kind: 'task'; spot: Spot; options: TaskOption[]; idx: number }
   | { kind: 'main'; idx: number }
-  | { kind: 'items'; idx: number; act: number | null }
+  /** top は、一覧に入りきらないときに、いちばん上に出ている行 */
+  | { kind: 'items'; idx: number; act: number | null; top: number }
   | { kind: 'party' };
 let menu: Menu | null = null;
 
@@ -737,7 +741,7 @@ function updateMenu(): void {
     return;
   }
   const item = MAIN_ITEMS[menu.idx];
-  if (item === 'もちもの') menu = { kind: 'items', idx: 0, act: null };
+  if (item === 'もちもの') menu = { kind: 'items', idx: 0, act: null, top: 0 };
   else if (item === 'なかま') menu = { kind: 'party' };
   else if (item === 'もじ') toggleKana();
   else if (item === 'セーブ') {
@@ -891,29 +895,39 @@ function drawHud(ctx: Ctx, clock: number): void {
   });
 }
 
-/** いちばん下の知らせの上端。画面ごとに、読ませたい文字と重ならない所を選ぶ */
+/** いちばん下の知らせの下端。画面ごとに、読ませたい文字と重ならない所を選ぶ */
 function toastBottom(): number {
-  if (scene === 'title') return 178; // メニューの枠（〜176）と操作方法（196〜）の間
-  if (scene === 'name') return 5; // 「あなたの名前は？」と入れ替わりで出す。下に出すと「けす／けってい」が隠れる
-  return beats.length && scene === 'field' ? 132 : BASE_H - 22;
+  if (scene === 'title') return 194; // メニューの枠（〜176）と操作方法（196〜）の間
+  if (scene === 'name') return 21; // 「あなたの名前は？」と入れ替わりで出す。下に出すと「けす／けってい」が隠れる
+  if (scene === 'field' && menu) return 45; // メニュー（46〜）の上。下に出すと、選んでいる項目が隠れる
+  return beats.length && scene === 'field' ? 144 : BASE_H - 6;
 }
 
-function drawToasts(ctx: Ctx): void {
+const TOAST_LINE = 11;
+
+function drawToasts(): void {
   toasts = toasts.filter((m) => t - m.t0 < 4);
-  // タイトルと名前入力は空きが1行分しかないので、いちばん新しい知らせだけ出す
-  const shown = scene === 'title' || scene === 'name' ? toasts.slice(-1) : toasts;
-  shown.forEach((m, i) => {
+  // タイトル・名前入力・メニューの上は空きが少ないので、いちばん新しい知らせだけ出す
+  const narrow = scene === 'title' || scene === 'name' || (scene === 'field' && menu);
+  // 画面の下側に出す（会話中は会話枠の上）。新しいものほど下
+  let bottom = toastBottom();
+  // メニューの上に出すときは、左上の時計（〜84）を避けて右に寄せる
+  const left = scene === 'field' && menu ? 88 : 22;
+  const right = scene === 'field' && menu ? BASE_W - 6 : BASE_W - 22;
+  const mid = (left + right) / 2;
+  for (const m of (narrow ? toasts.slice(-1) : [...toasts]).reverse()) {
     const age = t - m.t0;
     const a = age > 3.4 ? (4 - age) / 0.6 : 1;
-    const w = Math.min(340, screen.textWidth(m.text, 10) + 16);
-    const x = (BASE_W - w) / 2;
-    // 画面の下側に出す（会話中は会話枠の上）。新しいものほど下
-    const y = toastBottom() - (shown.length - 1 - i) * 18;
-    ctx.globalAlpha = a;
-    drawFrame(ctx, x, y, w, 16, 0.85);
-    ctx.globalAlpha = 1;
-    screen.text(BASE_W / 2, y + 3, m.text, { size: 10, align: 'center', alpha: a });
-  });
+    const lines = screen.wrapLabel(m.text, right - left - 16, 10);
+    const w = Math.max(...lines.map((l) => screen.textWidth(l, 10))) + 16;
+    const h = 5 + lines.length * TOAST_LINE;
+    const y = bottom - h;
+    screen.base.globalAlpha = a;
+    screen.panel(mid - w / 2, y, w, h, 0.9);
+    screen.base.globalAlpha = 1;
+    lines.forEach((l, i) => screen.text(mid, y + 3 + i * TOAST_LINE, l, { size: 10, align: 'center', alpha: a }));
+    bottom = y - 2;
+  }
 }
 
 const SPEAKER_NAMES: Record<Speaker, () => string> = {
@@ -977,74 +991,118 @@ function minutesLabel(o: TaskOption): string {
   return o.minutes >= 60 ? `${o.minutes / 60}時間` : `${o.minutes}分`;
 }
 
+/** メニューの1行の高さ（項目が折り返したら、そのぶん高くする） */
+const rowHeight = (lines: string[]) => 4 + lines.length * 12;
+
+/** 行動の一覧。長い項目は枠を広げ、それでも入らなければ折り返す */
+function drawTaskMenu(ctx: Ctx, m: Extract<Menu, { kind: 'task' }>): void {
+  const x1 = BASE_W - 10;
+  const y = 46;
+  // 項目の左の余白 16、右の余白 8、項目と時間の間 8
+  const pad = m.options.map((o) => 16 + 8 + (minutesLabel(o) ? screen.textWidth(minutesLabel(o), 9) + 8 : 0));
+  const w = Math.ceil(Math.min(250, Math.max(200, ...m.options.map((o, i) => screen.textWidth(o.label, 10) + pad[i]))));
+  const rows = m.options.map((o, i) => screen.wrapLabel(o.label, w - pad[i], 10));
+  const h = 14 + rows.reduce((n, r) => n + rowHeight(r), 0);
+  const x = x1 - w;
+  drawFrame(ctx, x, y, w, h);
+  screen.hits.add({ x, y, w, h });
+  let ry = y + 7;
+  m.options.forEach((o, i) => {
+    const rh = rowHeight(rows[i]);
+    screen.hits.add({ x: x + 3, y: ry - 1, w: w - 6, h: rh, key: 'ok', hover: () => (m.idx = i) });
+    const sel = i === m.idx;
+    const col = o.disabled ? '#7a74a0' : sel ? '#ffe066' : '#f4f0ff';
+    if (sel) drawCursor(ctx, x + 6, ry + 3, t);
+    rows[i].forEach((l, k) => screen.text(x + 16, ry + k * 12, l, { size: 10, color: col }));
+    screen.text(x + w - 8, ry, minutesLabel(o), { size: 9, color: '#b8b0e0', align: 'right' });
+    ry += rh;
+  });
+}
+
+/** メニューの項目。ひらがなの「もじ：ひらがな」が入るよう、枠の幅は中身に合わせる。枠の左端を返す */
+function drawMainMenu(ctx: Ctx, mm: Menu): number {
+  const labels = MAIN_ITEMS.map((label) => (label === 'もじ' ? kanaLabel() : label));
+  const w = Math.ceil(Math.max(86, ...labels.map((l) => screen.textWidth(l, 10) + 26)));
+  const x = BASE_W - 10 - w;
+  drawFrame(ctx, x, 46, w, 14 + labels.length * 16);
+  labels.forEach((label, i) => {
+    const sel = mm.kind === 'main' && i === mm.idx;
+    if (sel) drawCursor(ctx, x + 6, 56 + i * 16, t);
+    if (mm.kind === 'main') screen.hits.add({ x: x + 2, y: 50 + i * 16, w: w - 4, h: 16, key: 'ok', hover: () => (mm.idx = i) });
+    screen.text(x + 16, 53 + i * 16, label, { size: 10, color: sel ? '#ffe066' : '#f4f0ff' });
+  });
+  return x;
+}
+
+/** 一覧の上下に続きがあるしるし（押すと1行送る） */
+function drawMore(ctx: Ctx, x: number, y: number, up: boolean, click: () => void): void {
+  ctx.fillStyle = '#ffe066';
+  for (let i = 0; i < 4; i++) ctx.fillRect(x + (up ? 3 - i : i), y + i, up ? 1 + i * 2 : 7 - i * 2, 1);
+  screen.hits.add({ x: x - 6, y: y - 4, w: 19, h: 12, click });
+}
+
+/** 持ち物の一覧（選べる）。レイアウトは仮（Ronnie がメニュー画面の絵を用意する） */
+function drawItems(ctx: Ctx, m: Extract<Menu, { kind: 'items' }>, right: number): void {
+  const items = inventoryItems(game);
+  const w = 250;
+  const x = Math.min(40, right - 6 - w);
+  const forge = `炉 変化中${game.forge.queue.length}・取り出せる火${game.forge.ready}`;
+  const water = `樽のきれいな水 ${game.water.barrelPure}/${WATER.BARREL}`;
+  const one = `${forge}　${water}`;
+  const foot = screen.textWidth(one, 8) <= w - 24 ? [one] : [forge, water];
+  // 画面に入る行だけ出し、選んでいる行が見えるように送る
+  const footH = 6 + foot.length * 10;
+  const rows = Math.min(items.length, Math.floor((BASE_H - 6 - 68 - footH) / 14));
+  m.top = Math.max(0, Math.min(items.length - rows, Math.max(m.idx - rows + 1, Math.min(m.idx, m.top))));
+  const h = 22 + rows * 14 + footH;
+  drawFrame(ctx, x, 46, w, h);
+  if (m.act === null) screen.hits.add({ x, y: 46, w, h });
+  screen.text(x + 12, 52, 'もちもの', { size: 11, color: '#ffe066' });
+  const move = (d: number) => () => (m.idx = Math.max(0, Math.min(items.length - 1, d < 0 ? m.top - 1 : m.top + rows)));
+  if (m.top > 0) drawMore(ctx, x + w - 34, 56, true, move(-1));
+  if (m.top + rows < items.length) drawMore(ctx, x + w - 20, 56, false, move(1));
+  items.slice(m.top, m.top + rows).forEach((it, k) => {
+    const i = m.top + k;
+    const y = 68 + k * 14;
+    const sel = i === m.idx;
+    if (sel && m.act === null) drawCursor(ctx, x + 6, y + 3, t);
+    const img = it.icon ? itemArt(it.icon) : null;
+    // マナの絵は余白つきの正方形なので、ひと回り大きい枠に描く（中心は同じ）
+    const big = it.icon?.startsWith('mana-') ? 2 : 0;
+    if (img) screen.image(img, ...fitBox(img, x + 16 - big, y - 1 - big, 13 + 2 * big, 13 + 2 * big));
+    screen.text(x + 32, y, it.name, { size: 10, color: sel ? '#ffe066' : '#f4f0ff' });
+    screen.text(x + w - 10, y, it.count, { size: 10, align: 'right', color: '#b8b0e0' });
+    if (m.act === null) screen.hits.add({ x: x + 2, y: y - 2, w: w - 4, h: 14, key: 'ok', hover: () => (m.idx = i) });
+  });
+  foot.forEach((l, i) => screen.text(x + 12, 68 + rows * 14 + 2 + i * 10, l, { size: 8, color: '#8a84b0' }));
+
+  const it = items[m.idx];
+  if (m.act === null || !it) return;
+  // できること：持ち物の数を隠さないよう、一覧の枠の右に、メニューの上へ重ねて出す
+  const ax = x + w + 2;
+  const aw = BASE_W - 4 - ax;
+  const labels = it.actions.map((a) => screen.wrapLabel(a.label, aw - 22, 10));
+  const ah = 10 + labels.reduce((n, l) => n + rowHeight(l), 0);
+  let ay = Math.min(64 + (m.idx - m.top) * 14, BASE_H - 6 - ah);
+  screen.panel(ax, ay, aw, ah);
+  ay += 5;
+  it.actions.forEach((a, i) => {
+    const sel = i === m.act;
+    const rh = rowHeight(labels[i]);
+    if (sel) drawCursor(ctx, ax + 6, ay + 3, t);
+    screen.hits.add({ x: ax + 2, y: ay - 1, w: aw - 4, h: rh, key: 'ok', hover: () => (m.act = i) });
+    labels[i].forEach((l, k) => screen.text(ax + 16, ay + k * 12, l, { size: 10, color: a.disabled ? '#7a74a0' : sel ? '#ffe066' : '#f4f0ff' }));
+    ay += rh;
+  });
+}
+
 function drawMenu(ctx: Ctx): void {
   if (!menu) return;
   // 枠の外を押すと、ひとつもどる
   screen.hits.add({ x: 0, y: 0, w: BASE_W, h: BASE_H, key: 'cancel' });
-  if (menu.kind === 'task') {
-    const m = menu;
-    const w = 200;
-    const h = 14 + m.options.length * 16;
-    const x = BASE_W - w - 10;
-    const y = 46;
-    drawFrame(ctx, x, y, w, h);
-    screen.hits.add({ x, y, w, h });
-    m.options.forEach((o, i) => {
-      screen.hits.add({ x: x + 3, y: y + 6 + i * 16, w: w - 6, h: 16, key: 'ok', hover: () => (m.idx = i) });
-      const sel = i === m.idx;
-      const col = o.disabled ? '#7a74a0' : sel ? '#ffe066' : '#f4f0ff';
-      if (sel) drawCursor(ctx, x + 6, y + 10 + i * 16, t);
-      screen.text(x + 16, y + 7 + i * 16, o.label, { size: 10, color: col });
-      screen.text(x + w - 8, y + 7 + i * 16, minutesLabel(o), { size: 9, color: '#b8b0e0', align: 'right' });
-    });
-    return;
-  }
-  drawFrame(ctx, BASE_W - 96, 46, 86, 14 + MAIN_ITEMS.length * 16);
-  MAIN_ITEMS.forEach((label, i) => {
-    const mm = menu!;
-    const sel = mm.kind === 'main' && i === mm.idx;
-    if (sel) drawCursor(ctx, BASE_W - 90, 56 + i * 16, t);
-    if (mm.kind === 'main') screen.hits.add({ x: BASE_W - 94, y: 50 + i * 16, w: 82, h: 16, key: 'ok', hover: () => (mm.idx = i) });
-    screen.text(BASE_W - 80, 53 + i * 16, label === 'もじ' ? kanaLabel() : label, { size: 10, color: sel ? '#ffe066' : '#f4f0ff' });
-  });
-  if (menu.kind === 'items') {
-    // 持ち物の一覧（選べる）。レイアウトは仮（Ronnie がメニュー画面の絵を用意する）
-    const m = menu;
-    const items = inventoryItems(game);
-    const h = 26 + items.length * 14 + 14;
-    drawFrame(ctx, 40, 46, 250, h);
-    if (m.act === null) screen.hits.add({ x: 40, y: 46, w: 250, h });
-    screen.text(52, 52, 'もちもの', { size: 11, color: '#ffe066' });
-    items.forEach((it, i) => {
-      const y = 68 + i * 14;
-      const sel = i === m.idx;
-      if (sel && m.act === null) drawCursor(ctx, 46, y + 3, t);
-      const img = it.icon ? itemArt(it.icon) : null;
-      // マナの絵は余白つきの正方形なので、ひと回り大きい枠に描く（中心は同じ）
-      const big = it.icon?.startsWith('mana-') ? 2 : 0;
-      if (img) screen.image(img, ...fitBox(img, 56 - big, y - 1 - big, 13 + 2 * big, 13 + 2 * big));
-      screen.text(72, y, it.name, { size: 10, color: sel ? '#ffe066' : '#f4f0ff' });
-      screen.text(280, y, it.count, { size: 10, align: 'right', color: '#b8b0e0' });
-      if (m.act === null) screen.hits.add({ x: 42, y: y - 2, w: 246, h: 14, key: 'ok', hover: () => (m.idx = i) });
-    });
-    screen.text(52, 68 + items.length * 14 + 2, `炉 変化中${game.forge.queue.length}・取り出せる火${game.forge.ready}　樽のきれいな水 ${game.water.barrelPure}/${WATER.BARREL}`, {
-      size: 8,
-      color: '#8a84b0',
-    });
-    const it = items[m.idx];
-    if (m.act !== null && it) {
-      const y0 = 68 + m.idx * 14;
-      const w = 96;
-      // 持ち物の数を隠さないよう、一覧の枠の右に出す
-      drawFrame(ctx, 292, y0 - 4, w - 10, 12 + it.actions.length * 14);
-      it.actions.forEach((a, i) => {
-        const sel = i === m.act;
-        if (sel) drawCursor(ctx, 298, y0 + 3 + i * 14, t);
-        screen.hits.add({ x: 294, y: y0 - 2 + i * 14, w: w - 14, h: 14, key: 'ok', hover: () => (m.act = i) });
-        screen.text(308, y0 + i * 14, a.label, { size: 10, color: a.disabled ? '#7a74a0' : sel ? '#ffe066' : '#f4f0ff' });
-      });
-    }
-  }
+  if (menu.kind === 'task') return drawTaskMenu(ctx, menu);
+  const right = drawMainMenu(ctx, menu);
+  if (menu.kind === 'items') drawItems(ctx, menu, right);
   if (menu.kind === 'party') {
     drawFrame(ctx, 40, 46, 230, 84);
     screen.text(52, 52, 'なかま', { size: 11, color: '#ffe066' });
@@ -1117,13 +1175,13 @@ function drawField(ctx: Ctx): void {
     const dots = '・'.repeat(1 + (Math.floor(t * 4) % 3));
     screen.text(BASE_W / 2, 100, busy.sleep ? `Zzz${dots}` : `作業中${dots}`, { size: 12, align: 'center', color: '#fff6d8' });
   }
-  drawToasts(ctx);
   drawMenu(ctx);
   const b = beats[0];
   if (b && b.kind === 'line') {
     drawDialog(ctx, b.line);
     screen.hits.add({ x: 0, y: 0, w: BASE_W, h: BASE_H, key: 'ok' });
   }
+  drawToasts();
 }
 
 // ---------------------------------------------------------------- ループ
@@ -1144,7 +1202,7 @@ function frame(now: number): void {
   else if (scene === 'slots') drawSlots(ctx);
   else if (scene === 'name') drawName(ctx);
   else drawField(ctx);
-  if (scene !== 'field') drawToasts(ctx);
+  if (scene !== 'field') drawToasts();
   screen.present();
   endFrame();
   requestAnimationFrame(frame);
@@ -1164,6 +1222,17 @@ window.addEventListener('pagehide', () => {
     return game;
   },
   advance: (m: number) => handleEvents(advance(game, m)),
+  // 文字のはみ出し・重なりの点検用（docs/DESIGN.md「文字の点検」）
+  frame: () => frame(performance.now()),
+  toast,
+  say: (lines: Line[]) => {
+    beats = [];
+    linePage = 0;
+    lineShown = 0;
+    queueLines(lines);
+  },
+  openTask: (spot: Spot) => (menu = { kind: 'task', spot, options: optionsFor(game, spot), idx: 0 }),
+  reset: resetField,
 };
 
 document.fonts?.load(`12px "DotGothic16"`).finally(() => requestAnimationFrame(frame));

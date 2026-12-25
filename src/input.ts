@@ -74,13 +74,14 @@ export function initPointer(canvas: HTMLCanvasElement, hits: HitList, width: num
   canvas.addEventListener('pointermove', (e) => {
     const z = zoneAt(e);
     z?.hover?.();
-    canvas.style.cursor = z?.key ? 'pointer' : 'default';
+    canvas.style.cursor = z?.key || z?.click ? 'pointer' : 'default';
   });
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     const z = zoneAt(e);
     z?.hover?.();
-    if (z?.key) tap(z.key);
+    if (z?.click) z.click();
+    else if (z?.key) tap(z.key);
   });
   canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
